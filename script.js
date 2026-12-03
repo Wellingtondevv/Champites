@@ -778,8 +778,28 @@ function renderChave() {
     <p class="bk-note">Mata-mata em ida e volta (final em jogo único). Use o menu ☰ para ver os <b>Playoffs</b>.</p>`;
   }
 
+  // ----- versão celular: lista por fase, igual à aba Jogos -----
+  const KO = [9, 10, 11, 12, 13];
+  const byR = { 9: po, 10: r16, 11: qf, 12: sf, 13: fin };
+  if (!KO.includes(state.bkRound)) {
+    const cur = KO.find(r => byR[r].some(t => t.tbd || !t.w));
+    state.bkRound = cur || 13;
+  }
+  const br = state.bkRound, bl = byR[br];
+  const lst = bl.length ? bl : [];
+  const bkMob = `<div class="bk-mobile">
+    <div class="bar">
+      <button class="nav" data-br="-1" ${br <= 9 ? 'disabled' : ''} aria-label="Fase anterior">‹</button>
+      <select id="bksel" aria-label="Escolher fase">${KO.map(n => `<option value="${n}" ${n === br ? 'selected' : ''}>${RN(n)}</option>`).join('')}</select>
+      <button class="nav" data-br="1" ${br >= 13 ? 'disabled' : ''} aria-label="Próxima fase">›</button>
+    </div>
+    <p class="bnote">${br === 9 ? '9º ao 24º da fase de liga · ida e volta · 8 vencedores avançam às oitavas' : br === 13 ? 'Final em jogo único' : 'Confronto em ida e volta'}</p>
+    ${lst.length ? `<div class="grid">${lst.map((t, i) => tieCard(t, br, i)).join('')}</div>` : '<div class="empty">Confrontos ainda não definidos.</div>'}
+    ${br === 13 && champ ? `<div class="bk-mchamp"><svg viewBox="0 0 120 150" aria-hidden="true"><use href="#taca"/></svg><div><small>Campeão</small><b>${esc(champ)}</b></div></div>` : ''}
+  </div>`;
+
   box.innerHTML = `
-  <div class="bk-poster">
+  <div class="bk-poster bk-desk">
     <header class="bk-head">
       <span class="bk-star" aria-hidden="true">★</span>
       <h2>CHAVEAMENTO<br><em>UEFA Champions League 2026/27</em></h2>
@@ -787,7 +807,8 @@ function renderChave() {
     </header>
     ${menu}
     ${body}
-  </div>`;
+  </div>
+  ${bkMob}`;
 }
 function render() {
   setPts(); state.rx = rxIndex(); warmCrests(); askFav();
@@ -823,8 +844,13 @@ function closeHm() { const m = $('#hmenu'); if (!m || m.hidden || m.classList.co
 function toggleHm(btn) {
   const m = $('#hmenu'); if (!m.hidden) return closeHm();
   m.classList.remove('closing'); m.hidden = false; const r = btn.getBoundingClientRect();
-  m.style.top = Math.round(r.bottom + 8) + 'px';
-  m.style.left = Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8)) + 'px';
+  if (innerWidth <= 820) {   // barra inferior: abre pra cima
+    m.style.top = Math.max(8, Math.round(r.top - m.offsetHeight - 10)) + 'px';
+    m.style.left = Math.max(8, Math.min(r.left + r.width / 2 - m.offsetWidth / 2, innerWidth - m.offsetWidth - 8)) + 'px';
+  } else {   // menu lateral: abre ao lado
+    m.style.top = Math.max(8, Math.min(Math.round(r.top), innerHeight - m.offsetHeight - 8)) + 'px';
+    m.style.left = Math.round(r.right + 10) + 'px';
+  }
   btn.setAttribute('aria-expanded', 'true'); m.querySelector('button')?.focus({ preventScroll: true });
 }
 addEventListener('resize', closeHm);
@@ -835,20 +861,21 @@ function centerTab() { // celular: mantém a aba ativa no meio da barra
   if (c && b && c.scrollWidth > c.clientWidth) c.scrollTo({ left: b.offsetLeft - (c.clientWidth - b.offsetWidth) / 2, behavior: 'smooth' });
 }
 /* transição: só a bola cruza a tela rolando; o conteúdo some e volta por baixo dela */
-function ballWipe(v, dir) {
+function ballWipe(v, dir) {   // (nome mantido) agora quem cruza a tela é a taça
   const fx = document.createElement('div'); fx.id = 'ballfx';
-  fx.innerHTML = '<i class="bf-shadow"></i><span class="bf-ball"><span class="bf-hop"><span class="ball bf-spin"></span></span></span>';
+  fx.innerHTML = '<i class="bf-shadow"></i><span class="bf-ball"><span class="bf-hop"><svg class="bf-taca" viewBox="0 0 120 150" aria-hidden="true"><use href="#taca"/></svg></span></span>';
   if (dir < 0) fx.style.transform = 'scaleX(-1)';
   document.body.appendChild(fx);
-  const W = innerWidth, D = 800, size = W < 600 ? 72 : 104, from = -(size + 30), to = W + 30;
+  const W = innerWidth, D = 800, size = W < 600 ? 104 : 140, from = -(size + 30), to = W + 30;
   fx.style.setProperty('--bs', size + 'px');
   const o = { duration: D, easing: 'cubic-bezier(.4,0,.6,1)', fill: 'forwards' };
   const move = [{ transform: `translateX(${from}px)` }, { transform: `translateX(${to}px)` }];
   fx.querySelector('.bf-ball').animate(move, o);
   fx.querySelector('.bf-shadow').animate(move, o);
-  fx.querySelector('.bf-spin').animate([{ transform: 'rotate(0deg)' }, { transform: `rotate(${Math.round((to - from) / (Math.PI * size) * 360)}deg)` }], o);
-  fx.querySelector('.bf-hop').animate([{ transform: 'translateY(0)' }, { transform: 'translateY(-26px)', offset: .25 }, { transform: 'translateY(0)', offset: .5 },
-    { transform: 'translateY(-14px)', offset: .75 }, { transform: 'translateY(0)' }], { duration: D, easing: 'ease-in-out', fill: 'forwards' });
+  fx.querySelector('.bf-taca').animate([{ transform: 'rotate(-7deg)' }, { transform: 'rotate(7deg)', offset: .25 }, { transform: 'rotate(-7deg)', offset: .5 },
+    { transform: 'rotate(7deg)', offset: .75 }, { transform: 'rotate(0deg)' }], { duration: D, easing: 'ease-in-out', fill: 'forwards' });
+  fx.querySelector('.bf-hop').animate([{ transform: 'translateY(0)' }, { transform: 'translateY(-22px)', offset: .25 }, { transform: 'translateY(0)', offset: .5 },
+    { transform: 'translateY(-12px)', offset: .75 }, { transform: 'translateY(0)' }], { duration: D, easing: 'ease-in-out', fill: 'forwards' });
   const m = $('main'), sl = 28 * dir;
   const out = m.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `translateX(${-sl}px)` }], { duration: D * .45, easing: 'ease-in', fill: 'forwards' });
   setTimeout(() => {
@@ -949,6 +976,7 @@ document.addEventListener('click', async e => {
     return;
   }
   if (t.dataset.who !== undefined) { state.who = state.who === t.dataset.who ? '' : t.dataset.who; return render(); }
+  if (t.dataset.br) { state.bkRound = Math.min(13, Math.max(9, state.bkRound + +t.dataset.br)); play(t.dataset.br); return render(); }
   if (t.dataset.r) { state.round = Math.min(ROUNDS, Math.max(1, state.round + +t.dataset.r)); play(t.dataset.r); return render(); }
   if (t.dataset.team) { state.team = t.dataset.team; store.set('team', state.team); play(); return render(); }
   if (t.id === 'savetok') { state.token = $('#tok').value.trim(); store.set('token', state.token); return bootstrap(true); }
@@ -975,7 +1003,8 @@ document.addEventListener('click', async e => {
     return setTimeout(render, 800);
   }
 });
-document.addEventListener('change', e => { if (e.target.id === 'rsel') { const d = Math.sign(+e.target.value - state.round); state.round = +e.target.value; play(String(d)); render(); } });
+document.addEventListener('change', e => { if (e.target.id === 'bksel') { const d = Math.sign(+e.target.value - state.bkRound); state.bkRound = +e.target.value; play(String(d)); render(); return; }
+  if (e.target.id === 'rsel') { const d = Math.sign(+e.target.value - state.round); state.round = +e.target.value; play(String(d)); render(); } });
 
 $('#theme').onclick = () => {
   const root = document.documentElement, btn = $('#theme'), n = root.dataset.theme === 'dark' ? 'light' : 'dark';
