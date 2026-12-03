@@ -845,3 +845,8 @@ tr.z-tit td:nth-child(2)::after, tr.z-rb td:nth-child(2)::after { margin-left: 8
 tr.z-tit td:nth-child(2)::after { content: "🏆 TÍTULO"; background: var(--z-tit); color: #1a1200; }
 tr.z-rb td:nth-child(2)::after { content: "⬇ REBAIXAMENTO"; background: var(--z-z4); color: #fff; }
 .k-tit { background: var(--z-tit); } .k-rb { background: var(--z-z4); }
+
+/* ===== Jogador marca ===== */
+.scbox { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 10px 0 0; padding: 8px 10px; border-radius: 10px; background: var(--field); font-size: 14px; }
+.scbox label { font-weight: 700; } .scbox label small { color: var(--mute); font-weight: 500; }
+.scbox select { flex: 1 1 200px; min-width: 0; }
