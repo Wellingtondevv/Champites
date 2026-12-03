@@ -924,12 +924,18 @@ tr.z-rb td:nth-child(2)::after { content: "⬇ REBAIXAMENTO"; background: var(--
 
 .bm {
   position: relative; padding: 6px 6px 4px;
-  border-radius: 12px; background: rgba(8, 24, 64, .55);
-  border: 1px solid rgba(150, 185, 255, .22);
+  border-radius: 12px;
+  background: rgba(6, 18, 48, .72);
+  background-image: none;
+  border: 1px solid rgba(100, 150, 230, .28);
+  box-shadow: inset 0 1px 0 rgba(120, 170, 255, .08);
   animation: rise .45s both; animation-delay: calc(var(--i, 0) * 40ms);
 }
-.bm.fin { border-color: rgba(242, 193, 78, .55); box-shadow: 0 0 0 1px rgba(242,193,78,.2), 0 0 16px -6px rgba(242,193,78,.4); }
-.bm.empty { opacity: .55; }
+.bm.fin {
+  border-color: rgba(242, 193, 78, .55);
+  box-shadow: 0 0 0 1px rgba(242,193,78,.2), 0 0 16px -6px rgba(242,193,78,.4), inset 0 1px 0 rgba(255, 220, 120, .12);
+}
+.bm.empty { opacity: .7; }
 .bm-pair { display: flex; flex-direction: column; gap: 4px; }
 .bm-meta {
   display: block; margin-top: 4px; padding-top: 3px;
@@ -1301,10 +1307,26 @@ span.rxb { cursor: default; } button.rxb:hover { transform: scale(1.12); }
     radial-gradient(120% 80% at 50% 0%, #1a4bb8 0%, #0a2460 42%, #04102e 100%) !important;
   border: 1px solid rgba(150, 185, 255, .18);
 }
-.bk-poster .bm {
-  background: rgba(8, 24, 64, .55);
-  border-color: rgba(150, 185, 255, .22);
-  color: #e8f0ff;
+.bk-poster .bm,
+.bk-poster .bk-po-col .bm,
+.bk-poster .bk-po-page .bm {
+  background: rgba(6, 18, 48, .75) !important;
+  background-image: none !important;
+  border: 1px solid rgba(100, 150, 230, .3) !important;
+  box-shadow: inset 0 1px 0 rgba(120, 170, 255, .1) !important;
+  color: #e8f0ff !important;
+}
+.bk-poster .bk-po-col .bm,
+.bk-poster .bk-po-page .bm {
+  border-style: dashed !important;
+  border-color: rgba(242, 193, 78, .4) !important;
+  background: rgba(20, 28, 20, .35) !important;
+  background-image: none !important;
+  background-color: rgba(15, 30, 55, .65) !important;
+}
+.bk-poster .bm.fin {
+  border-color: rgba(242, 193, 78, .6) !important;
+  box-shadow: 0 0 18px -6px rgba(242,193,78,.45), inset 0 1px 0 rgba(255,220,120,.12) !important;
 }
 .bk-poster .bn-n { color: #e8f0ff; }
 .bk-poster .bn-s { color: #c5d8ff; }
@@ -1350,4 +1372,46 @@ span.rxb { cursor: default; } button.rxb:hover { transform: scale(1.12); }
   .bk-po-col .bk-stack {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+
+/* Menu hambúrguer do Mata-mata (Chaveamento / Playoffs) */
+.bk-nav {
+  display: flex; justify-content: center; margin: 0 0 14px; position: relative;
+}
+.bk-hm {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 8px 16px; border-radius: 99px; border: 1px solid rgba(255,255,255,.28);
+  background: rgba(0,0,0,.28); color: #fff; cursor: pointer;
+  font: 800 15px/1.2 "Barlow Condensed", sans-serif; letter-spacing: .4px;
+}
+.bk-hm:hover { background: rgba(255,255,255,.12); }
+.bk-hm[aria-expanded="true"] { background: #fff; color: #0b1530; }
+.bk-menu { z-index: 60; min-width: 220px; }
+.bk-menu button {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+}
+.bk-hm-sub, .bk-menu .bk-hm-sub {
+  font: 500 12px/1.2 Barlow, sans-serif; letter-spacing: 0; opacity: .75;
+}
+.bk-po-page { margin-top: 4px; }
+.bk-po-page .bk-po-grid {
+  display: grid; gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+}
+.bk-po-page .bm {
+  border-style: dashed;
+  border-color: rgba(242, 193, 78, .35);
+  background: rgba(242, 193, 78, .06);
+}
+
+/* impede o brilho branco do tema claro nos cards do chaveamento */
+:root:not([data-theme="dark"]) .bk-poster .bm,
+:root:not([data-theme="dark"]) .bk-poster .bm::after,
+:root:not([data-theme="dark"]) .bk-poster :is(.bm, .bn, .bn-ring) {
+  background-image: none !important;
+}
+.bk-poster .bn-ring {
+  background: radial-gradient(circle at 35% 30%, #153a7a, #071228 78%) !important;
+  border-color: rgba(140, 180, 255, .45);
 }
