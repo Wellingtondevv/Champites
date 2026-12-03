@@ -34,7 +34,8 @@ const state = {
   players: {},                        // {id: {id, name, picks:{jogo:[h,a]}}}
   cloudErr: '', cloudOn: false,
   round: 0, who: '', team: store.get('team', ''), view: 'jogos', loading: false,
-  grp: ''                             // grupo aberto na aba Grupos ('' = lista de todos)
+  grp: '',                            // grupo aberto na aba Grupos ('' = lista de todos)
+  rankMode: store.get('rankMode', 'geral')  // geral | rodada | cravadas | pct
 };
 const mine = () => state.players[state.me?.id];
 const myPicks = () => mine()?.picks || {};
@@ -462,15 +463,119 @@ function renderGrupos() {
   $('#v-grupos').innerHTML = cloudBanner() + (sel ? '' : groupForm()) + body;
 }
 
+/* pontos só dos jogos de uma rodada (mesma regra: 3 / 1 / x2 nos destaques) */
+function ptsRound(picks, r) {
+  return games().filter(g => g.round === r).reduce((s, g) => s + (points(picks[g.id], g) || 0) * mult(g), 0);
+}
+function statsRound(picks, r) {
+  let ex = 0, win = 0, miss = 0, played = 0;
+  games().filter(g => g.round === r).forEach(g => {
+    const p = points(picks[g.id], g);
+    if (p === 3) { ex++; played++; } else if (p === 1) { win++; played++; } else if (p === 0) { miss++; played++; }
+  });
+  return { ex, win, miss, played };
+}
+function rankRows() {
+  const mode = state.rankMode || 'geral';
+  const r = state.round || currentRound();
+  let rows = Object.values(state.players).map(p => {
+    const st = mode === 'rodada' ? statsRound(p.picks, r) : stats(p.picks);
+    const pts = mode === 'rodada' ? ptsRound(p.picks, r) : ptsOf(p);
+    const done = games().filter(g => g.done && p.picks[g.id]).length;
+    const hits = st.ex + st.win;
+    const pct = done ? Math.round((hits / done) * 100) : 0;
+    return { ...p, pts, ...st, done, hits, pct };
+  });
+  if (mode === 'cravadas') rows.sort((a, b) => b.ex - a.ex || b.pts - a.pts || a.name.localeCompare(b.name, 'pt'));
+  else if (mode === 'pct') rows.sort((a, b) => b.pct - a.pct || b.done - a.done || b.pts - a.pts || a.name.localeCompare(b.name, 'pt'));
+  else rows.sort((a, b) => b.pts - a.pts || b.ex - a.ex || a.name.localeCompare(b.name, 'pt'));
+  return rows;
+}
 function renderRanking() {
-  const rows = Object.values(state.players).map(p => ({ ...p, pts: ptsOf(p), ...stats(p.picks) }))
-    .sort((a, b) => b.pts - a.pts || b.ex - a.ex || a.name.localeCompare(b.name));
-  const sel = rows.find(r => r.id === state.who);
+  const mode = state.rankMode || 'geral';
+  const r = state.round || currentRound();
+  const rows = rankRows();
+  const sel = rows.find(x => x.id === state.who);
+  const meRow = rows.find(x => x.id === state.me?.id);
+  const mePos = meRow ? rows.indexOf(meRow) + 1 : 0;
+  const maxPts = Math.max(1, ...rows.map(x => x.pts));
+  const modes = [
+    ['geral', 'Geral', 'Temporada inteira'],
+    ['rodada', 'Rodada', RN(r)],
+    ['cravadas', 'Cravadas', 'Placares exatos'],
+    ['pct', 'Acerto %', 'Quem mais acerta']
+  ];
+  const metric = mode === 'cravadas' ? 'ex' : mode === 'pct' ? 'pct' : 'pts';
+  const metricLabel = mode === 'cravadas' ? 'cravadas' : mode === 'pct' ? '% acerto' : 'pts';
+  const metricVal = x => mode === 'pct' ? x.pct + '%' : (mode === 'cravadas' ? x.ex : x.pts);
+
+  // pódio: 2º · 1º · 3º
+  const top = [rows[1], rows[0], rows[2]];
+  const podium = rows.length ? `<div class="rk-podium">${[1, 0, 2].map((ord, visual) => {
+    const p = top[visual];
+    if (!p) return `<div class="rk-pod rk-pod${ord + 1} empty"></div>`;
+    const place = ord + 1;
+    return `<button type="button" class="rk-pod rk-pod${place}${p.id === state.me?.id ? ' me' : ''}" data-who="${esc(p.id)}" style="--i:${visual}">
+      <span class="rk-medal">${['🥈', '🥇', '🥉'][visual]}</span>
+      <span class="rk-avatar">${teamBadge(p)}</span>
+      <b class="rk-name">${esc(p.name)}</b>
+      <small class="rk-team">${esc(teamOf(p) || '—')}</small>
+      <strong class="rk-score">${metricVal(p)}</strong>
+      <span class="rk-unit">${metricLabel}</span>
+    </button>`;
+  }).join('')}</div>` : '';
+
+  const list = rows.length > 3 ? rows.slice(3).map((p, i) => {
+    const pos = i + 4;
+    const bar = Math.round((p.pts / maxPts) * 100);
+    return `<button type="button" class="rk-row${p.id === state.me?.id ? ' me' : ''} ${rz(pos - 1, rows.length, rows[0]?.pts)}" data-who="${esc(p.id)}" style="--i:${Math.min(i, 12)}">
+      <span class="rk-pos">${pos}</span>
+      <span class="rk-who">${teamBadge(p)}<span class="rn"><b>${esc(p.name)}</b>${teamOf(p) ? `<small class="rt">${esc(teamOf(p))}</small>` : ''}</span></span>
+      <span class="rk-stats"><i title="Cravadas">🎯 ${p.ex}</i><i title="Vencedor">✓ ${p.win}</i></span>
+      <span class="rk-bar" aria-hidden="true"><i style="width:${bar}%"></i></span>
+      <span class="rk-pts">${metricVal(p)}<small>${mode === 'pct' ? '' : metricLabel}</small></span>
+    </button>`;
+  }).join('') : '';
+
+  const meCard = meRow ? `<div class="rk-me">
+    <div class="rk-me-left"><span class="rk-me-pos">${mePos}º</span>
+      <div><b>${esc(meRow.name)}</b><small>${mePos === 1 ? 'Você lidera o bolão 👑' : mePos <= 3 ? 'Você está no pódio 🔥' : `Você · ${meRow.pts} pts`}</small></div>
+    </div>
+    <div class="rk-me-nums"><span><b>${meRow.pts}</b> pts</span><span><b>${meRow.ex}</b> cravadas</span><span><b>${meRow.win}</b> vencedor</span></div>
+  </div>` : '';
+
+  const filters = `<div class="rk-filters" role="tablist" aria-label="Tipo de ranking">
+    ${modes.map(([id, lab, tip]) => `<button type="button" role="tab" class="rk-f${mode === id ? ' on' : ''}" data-rmode="${id}" title="${esc(tip)}">${lab}</button>`).join('')}
+    <button type="button" class="rk-f-more" data-rmenu aria-haspopup="true" aria-expanded="false" title="Mais opções">☰</button>
+  </div>
+  <div id="rmenu" class="hmenu rk-menu" role="menu" hidden>
+    ${modes.map(([id, lab, tip]) => `<button type="button" role="menuitem" data-rmode="${id}" class="${mode === id ? 'on' : ''}">${lab}<small style="opacity:.7;font-weight:500"> — ${esc(tip)}</small></button>`).join('')}
+  </div>`;
+
+  const sub = mode === 'rodada'
+    ? `<p class="rk-sub">Pontos só da <b>${esc(RN(r))}</b> · mesma regra: placar 3 · vencedor 1 · destaque x2</p>`
+    : mode === 'cravadas'
+    ? `<p class="rk-sub">Ordenado por <b>placares cravados</b> · em empate vale o total de pontos</p>`
+    : mode === 'pct'
+    ? `<p class="rk-sub">% de jogos com pelo menos o vencedor certo (entre os que você palpitou e já acabaram)</p>`
+    : `<p class="rk-sub">Placar certo <b>3 pts</b> · vencedor/empate <b>1 pt</b> · jogo em destaque <b>x2</b></p>`;
+
   $('#v-ranking').innerHTML = cloudBanner() + loginPanel() + `
-  <div class="panel" style="overflow-x:auto">${rows.length ? `<table><thead><tr><th>#</th><th>Nome</th><th class="n">Cravadas</th><th class="n">Vencedor</th><th class="n">Pts</th></tr></thead><tbody>
-  ${rows.map((r, i) => `<tr class="${r.id === state.me?.id ? 'me' : ''} ${rz(i, rows.length, rows[0]?.pts)}" style="--i:${i}"><td class="rkp">${['🥇', '🥈', '🥉'][i] || i + 1}</td><td><span class="tn">${teamBadge(r)}<span class="rn"><button class="lnk" data-who="${esc(r.id)}" title="Ver palpites">${esc(r.name)}</button>${teamOf(r) ? `<small class="rt">${esc(teamOf(r))}</small>` : ''}</span></span></td><td class="n">${r.ex}</td><td class="n">${r.win}</td><td class="n big">${r.pts}</td></tr>`).join('')}
-  </tbody></table>` : `<div class="empty">${state.cloudOn ? 'Ninguém entrou ainda. Seja o primeiro!' : 'Conectando ao banco…'}</div>`}</div>
-  ${rzLegend(rows.length, rows[0]?.pts)}<p style="color:var(--mute);font-size:14px">Toque no nome de alguém para ver os palpites dessa pessoa. Os palpites dos outros só aparecem depois que o jogo termina.</p>${sel ? picksPanel(sel) : ''}`;
+  <section class="rk-hero">
+    <div class="rk-hero-txt">
+      <h2>Ranking</h2>
+      <p>${rows.length ? `${rows.length} competidor${rows.length === 1 ? '' : 'es'} no bolão` : 'Entre e seja o primeiro'}</p>
+    </div>
+    <div class="rk-hero-orb" aria-hidden="true"><span>🏆</span></div>
+  </section>
+  ${filters}${sub}
+  ${meCard}
+  ${podium}
+  ${rows.length > 3 ? `<div class="rk-list">${list}</div>` : rows.length ? '' : `<div class="empty">${state.cloudOn ? 'Ninguém entrou ainda. Seja o primeiro!' : 'Conectando ao banco…'}</div>`}
+  ${rows.length && rows.length <= 3 ? `<p class="rk-sub" style="margin-top:8px">Toque em alguém do pódio para ver os palpites.</p>` : ''}
+  ${rzLegend(rows.length, rows[0]?.pts)}
+  <p class="rk-hint">Toque no nome para ver os palpites. Os dos outros só aparecem quando o jogo termina.</p>
+  ${sel ? picksPanel(sel) : ''}`;
 }
 
 /* ---------- time do coração ---------- */
@@ -557,108 +662,12 @@ function tieCard(t, r, i) {
   return `<div class="tie ${t.w ? 'fin' : ''}" style="--i:${i}">${[['a', t.sa], ['b', t.sb]].map(([k, v]) =>
     `<div class="tt ${t.w === k ? 'w' : t.w ? 'l' : ''}">${badge(t[k + 'b'], 'mini')}<span>${esc(t[k])}</span><b>${t.n ? v : '–'}</b></div>`).join('')}<small>${lg}</small></div>`;
 }
-function nodeTeam(name, crest, cls = '', score) {
-  const empty = !name || name === TBD;
-  return `<div class="bn ${cls}${empty ? ' empty' : ''}" title="${esc(name || 'A definir')}">
-    <div class="bn-ring">${empty ? '<span class="bn-q">?</span>' : badge(crest, 'bn-img')}</div>
-    <span class="bn-n">${esc(empty ? 'A definir' : name)}</span>
-    ${score != null && score !== '' ? `<b class="bn-s">${score}</b>` : ''}
-  </div>`;
-}
-function matchNode(t, r, i, side) {
-  if (!t) return `<div class="bm empty" style="--i:${i}"><div class="bm-pair">${nodeTeam('', '')}${nodeTeam('', '')}</div></div>`;
-  if (t.tbd) {
-    const g = t.legs[0];
-    return `<div class="bm tbd" style="--i:${i}" data-side="${side}">
-      <div class="bm-pair">${nodeTeam(g.home, g.hb)}${nodeTeam(g.away, g.ab)}</div>
-      <small class="bm-meta">${need(r) === 2 ? 'Ida · ' : ''}${new Date(g.when).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}</small>
-    </div>`;
-  }
-  const wa = t.w === 'a', wb = t.w === 'b';
-  const lg = t.legs.map((g, k) => {
-    const ah = g.home === t.a, lab = need(r) === 1 ? '' : (k ? 'V' : 'I');
-    if (!g.done) return lab ? lab + ' ' + new Date(g.when).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : new Date(g.when).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
-    return (lab ? lab + ' ' : '') + (ah ? g.hs : g.as) + '×' + (ah ? g.as : g.hs) + (g.ph != null ? ` (p ${ah ? g.ph : g.pa}×${ah ? g.pa : g.ph})` : '');
-  }).join(' · ');
-  return `<div class="bm ${t.w ? 'fin' : ''}" style="--i:${i}" data-side="${side}">
-    <div class="bm-pair">
-      ${nodeTeam(t.a, t.ab, wa ? 'win' : (t.w ? 'lose' : ''), t.n ? t.sa : null)}
-      ${nodeTeam(t.b, t.bb, wb ? 'win' : (t.w ? 'lose' : ''), t.n ? t.sb : null)}
-    </div>
-    <small class="bm-meta">${lg}</small>
-  </div>`;
-}
-function halfCol(list, r, side, slots) {
-  const filled = list.slice(0, slots);
-  while (filled.length < slots) filled.push(null);
-  return `<div class="bk-col" data-r="${r}" data-side="${side}">
-    <h4>${RN(r)}</h4>
-    <div class="bk-stack">${filled.map((t, i) => matchNode(t, r, i, side)).join('')}</div>
-  </div>`;
-}
 function renderChave() {
   const box = $('#v-chave');
   if (!games().length) { box.innerHTML = state.loading ? skel() : '<div class="empty">Carregando jogos…</div>'; return; }
-
-  const po = ties(9), r16 = ties(10), qf = ties(11), sf = ties(12), fin = ties(13);
-  const split = (arr) => {
-    const mid = Math.ceil(arr.length / 2);
-    return [arr.slice(0, mid), arr.slice(mid)];
-  };
-  // slots esperados por fase (formato clássico 16 times)
-  const [r16L, r16R] = split(r16.length ? r16 : Array(8).fill(null));
-  const [qfL, qfR] = split(qf.length ? qf : Array(4).fill(null));
-  const [sfL, sfR] = split(sf.length ? sf : Array(2).fill(null));
-  while (r16L.length < 4) r16L.push(null); while (r16R.length < 4) r16R.push(null);
-  while (qfL.length < 2) qfL.push(null); while (qfR.length < 2) qfR.push(null);
-  while (sfL.length < 1) sfL.push(null); while (sfR.length < 1) sfR.push(null);
-
-  const finalTie = fin[0] || null;
-  let champ = null, champCrest = '';
-  if (finalTie && finalTie.w) {
-    champ = finalTie.w === 'a' ? finalTie.a : finalTie.b;
-    champCrest = finalTie.w === 'a' ? finalTie.ab : finalTie.bb;
-  }
-
-  // playoffs (fase preliminar, se existir)
-  const poHtml = po.length ? `<div class="bk-po">
-    <h3>Playoffs</h3>
-    <div class="bk-po-grid">${po.map((t, i) => matchNode(t, 9, i, 'po')).join('')}</div>
-  </div>` : '';
-
-  box.innerHTML = `
-  <div class="bk-poster">
-    <header class="bk-head">
-      <span class="bk-star" aria-hidden="true">★</span>
-      <h2>CHAVEAMENTO<br><em>Champions League 2026/27</em></h2>
-      <span class="bk-star" aria-hidden="true">★</span>
-    </header>
-    ${poHtml}
-    <div class="bk-tree">
-      <div class="bk-side left">
-        ${halfCol(r16L, 10, 'L', 4)}
-        ${halfCol(qfL, 11, 'L', 2)}
-        ${halfCol(sfL, 12, 'L', 1)}
-      </div>
-      <div class="bk-center">
-        <svg class="bk-taca" viewBox="0 0 120 150" aria-hidden="true"><use href="#taca"/></svg>
-        <p class="bk-tlabel">UEFA<br>CHAMPIONS<br>LEAGUE</p>
-      </div>
-      <div class="bk-side right">
-        ${halfCol(sfR, 12, 'R', 1)}
-        ${halfCol(qfR, 11, 'R', 2)}
-        ${halfCol(r16R, 10, 'R', 4)}
-      </div>
-    </div>
-    <div class="bk-final">
-      <h4>Final</h4>
-      ${finalTie ? matchNode(finalTie, 13, 0, 'F') : `<div class="bm empty"><div class="bm-pair">${nodeTeam('', '')}${nodeTeam('', '')}</div></div>`}
-      <div class="bk-champ ${champ ? 'on' : ''}">
-        ${champ ? nodeTeam(champ, champCrest, 'champ') : '<div class="bn empty champ"><div class="bn-ring"><span class="bn-q">🏆</span></div><span class="bn-n">Campeão</span></div>'}
-      </div>
-    </div>
-    <p class="bk-note">Mata-mata em ida e volta (a final é jogo único). O número ao lado do time é o placar agregado. Os confrontos são preenchidos conforme o sorteio oficial.</p>
-  </div>`;
+  const cols = [9, 10, 11, 12, 13].map(r => { const ts = ties(r);
+    return `<div class="bcol"><h4>${RN(r)}<small>${ts.length ? ts.filter(t => t.w).length + '/' + ts.length : ''}</small></h4>${r === 13 ? '<svg class="ftaca" viewBox="0 0 120 150" aria-hidden="true"><use href="#taca"/></svg>' : ''}${ts.length ? ts.map((t, i) => tieCard(t, r, i)).join('') : '<div class="tie tbd"><div class="tt"><span>Aguardando definição</span></div></div>'}</div>`; }).join('');
+  box.innerHTML = `<p class="bnote">Mata-mata em ida e volta (a final é jogo único): o número grande é o placar agregado. Arraste para o lado para ver todas as fases.</p><div class="bracket">${cols}</div>`;
 }
 function render() {
   setPts(); state.rx = rxIndex(); warmCrests(); askFav();
@@ -745,6 +754,7 @@ function show(v) {
 document.addEventListener('click', async e => {
   if (!e.target.closest('#tpick')) $('#tpick')?.classList.remove('open');
   if (!e.target.closest('#hmenu,[data-hm]')) closeHm();
+  if (!e.target.closest('#rmenu,[data-rmenu]')) { const m = $('#rmenu'); if (m && !m.hidden) { m.hidden = true; document.querySelectorAll('[data-rmenu]').forEach(b => b.setAttribute('aria-expanded', 'false')); } }
   const t = e.target.closest('button'); if (!t) return;
   if (t.dataset.hm !== undefined) return toggleHm(t);
   if (t.closest('#hmenu')) closeHm();
@@ -758,6 +768,28 @@ document.addEventListener('click', async e => {
     try { await cloud.save(state.me.id, { [key]: val }); if (mine()) mine().picks[key] = val; navigator.vibrate?.(20); }
     catch (err) { toast('⚠ ' + cloudMsg(err), true); }
     return render();
+  }
+  if (t.dataset.rmode) {
+    state.rankMode = t.dataset.rmode; store.set('rankMode', state.rankMode);
+    const m = $('#rmenu'); if (m) { m.hidden = true; m.classList.remove('closing'); }
+    document.querySelectorAll('[data-rmenu]').forEach(b => b.setAttribute('aria-expanded', 'false'));
+    return render();
+  }
+  if (t.dataset.rmenu !== undefined) {
+    const m = $('#rmenu'); if (!m) return;
+    const open = m.hidden;
+    if (open) {
+      m.hidden = false; m.classList.remove('closing');
+      const r = t.getBoundingClientRect();
+      m.style.top = Math.round(r.bottom + 8) + 'px';
+      m.style.left = Math.max(8, Math.min(r.left, innerWidth - (m.offsetWidth || 210) - 8)) + 'px';
+      t.setAttribute('aria-expanded', 'true');
+    } else {
+      t.setAttribute('aria-expanded', 'false');
+      m.classList.add('closing');
+      setTimeout(() => { m.hidden = true; m.classList.remove('closing'); }, 160);
+    }
+    return;
   }
   if (t.dataset.view) return show(t.dataset.view);
   if (t.dataset.grp !== undefined) { setGrp(t.dataset.grp); state.who = ''; return render(); }
