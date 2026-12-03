@@ -1,4 +1,4 @@
-/* Apito Champions (UEFA Champions League 2026/27) — HTML + CSS + JS puro, roda no GitHub Pages.
+/* Champites (UEFA Champions League 2026/27) — HTML + CSS + JS puro, roda no GitHub Pages.
    Jogos: jogos.json (robô do GitHub) ou football-data.org. Palpites e ranking: Firebase Firestore. */
 const SEASON = '2026';
 const ROUNDS = 13;   // 1-8 fase de liga, 9 playoffs, 10 oitavas, 11 quartas, 12 semi, 13 final
@@ -320,6 +320,9 @@ function renderClass() {
 }
 
 const ptsOf = p => total(p.picks);
+/* zonas do ranking: 1º = título; últimos = rebaixamento (1 a 3, conforme o nº de jogadores). Só vale depois que alguém pontuar */
+const rz = (i, n, top) => { if (!top) return ''; const k = n >= 10 ? 3 : n >= 6 ? 2 : n >= 4 ? 1 : 0; return i === 0 ? 'z-tit' : i >= n - k ? 'z-rb' : ''; };
+const rzLegend = (n, top) => !top || n < 2 ? '' : `<ul class="legend"><li><i class="k-tit"></i>Título (1º lugar)</li>${n >= 4 ? '<li><i class="k-rb"></i>Zona de rebaixamento (últimos colocados)</li>' : ''}</ul>`;
 
 /* ---------- artilharia ---------- */
 function countUp(root = document) {
@@ -369,7 +372,7 @@ function allGroups() {   // todos os grupos de todos os jogadores
 }
 const groupName = code => { for (const p of Object.values(state.players)) if (p.groups?.[code]) return p.groups[code]; return ''; };
 const setGrp = c => { state.grp = c || ''; };
-const inviteText = c => `Entra no meu grupo "${groupName(c)}" no Apito Champions! Código: ${c}\n${location.href.split('#')[0]}`;
+const inviteText = c => `Entra no meu grupo "${groupName(c)}" no Champites! Código: ${c}\n${location.href.split('#')[0]}`;
 const groupErr = e => { console.error('grupo:', e);
   return e?.code === 'permission-denied' ? 'O banco recusou salvar o grupo: as regras do Firestore não liberam o campo "groups". Abra Firestore > Regras e inclua "groups" nos campos permitidos do jogador.'
     : e?.code ? cloudMsg(e) + ' (' + e.code + ')' : (e?.message || String(e)); };
@@ -411,9 +414,9 @@ function renderGrupos() {
       <a class="btn" href="https://wa.me/?text=${encodeURIComponent(inviteText(sel.code))}" target="_blank" rel="noopener">WhatsApp</a>
       ${state.me ? (mem ? `<button class="btn ghost" data-gleave="${esc(sel.code)}">Sair do grupo</button>` : `<button class="btn" data-gjoin="${esc(sel.code)}">Entrar no grupo</button>`) : ''}</span></div>
       <div style="overflow-x:auto"><table><thead><tr><th>#</th><th>Nome</th><th class="n">Cravadas</th><th class="n">Vencedor</th><th class="n">Erros</th><th class="n">Pts</th></tr></thead><tbody>
-      ${sel.rows.map((r, i) => `<tr class="${r.id === me ? 'me' : ''}"><td class="rkp">${['🥇', '🥈', '🥉'][i] || i + 1}</td><td><span class="tn">${teamBadge(r)}<span class="rn"><button class="lnk" data-who="${esc(r.id)}" title="Ver palpites">${esc(r.name)}</button>${teamOf(r) ? `<small class="rt">${esc(teamOf(r))}</small>` : ''}</span></span></td><td class="n">${r.ex}</td><td class="n">${r.win}</td><td class="n">${r.miss}</td><td class="n big">${r.pts}</td></tr>`).join('')}
+      ${sel.rows.map((r, i) => `<tr class="${r.id === me ? 'me' : ''} ${rz(i, sel.rows.length, sel.rows[0]?.pts)}"><td class="rkp">${['🥇', '🥈', '🥉'][i] || i + 1}</td><td><span class="tn">${teamBadge(r)}<span class="rn"><button class="lnk" data-who="${esc(r.id)}" title="Ver palpites">${esc(r.name)}</button>${teamOf(r) ? `<small class="rt">${esc(teamOf(r))}</small>` : ''}</span></span></td><td class="n">${r.ex}</td><td class="n">${r.win}</td><td class="n">${r.miss}</td><td class="n big">${r.pts}</td></tr>`).join('')}
       </tbody></table></div></div>
-      <p style="color:var(--mute);font-size:14px">Toque no nome de alguém para ver os palpites. Os palpites dos outros só aparecem depois que o jogo termina.</p>${who ? picksPanel(who) : ''}`;
+      ${rzLegend(sel.rows.length, sel.rows[0]?.pts)}<p style="color:var(--mute);font-size:14px">Toque no nome de alguém para ver os palpites. Os palpites dos outros só aparecem depois que o jogo termina.</p>${who ? picksPanel(who) : ''}`;
   } else {
     body = gs.length ? `<div class="ggrid">${gs.map((g, i) => { const mem = g.rows.some(r => r.id === me), top = g.rows[0];
       return `<article class="gcard ${mem ? 'mem' : ''}" style="--i:${Math.min(i, 12)}"><div class="gc-top"><h3>${esc(g.name)}</h3>${mem ? '<span class="gbadge">Você está</span>' : ''}</div>
@@ -431,9 +434,9 @@ function renderRanking() {
   const sel = rows.find(r => r.id === state.who);
   $('#v-ranking').innerHTML = cloudBanner() + loginPanel() + `
   <div class="panel" style="overflow-x:auto">${rows.length ? `<table><thead><tr><th>#</th><th>Nome</th><th class="n">Cravadas</th><th class="n">Vencedor</th><th class="n">Pts</th></tr></thead><tbody>
-  ${rows.map((r, i) => `<tr class="${r.id === state.me?.id ? 'me' : ''}" style="--i:${i}"><td class="rkp">${['🥇', '🥈', '🥉'][i] || i + 1}</td><td><span class="tn">${teamBadge(r)}<span class="rn"><button class="lnk" data-who="${esc(r.id)}" title="Ver palpites">${esc(r.name)}</button>${teamOf(r) ? `<small class="rt">${esc(teamOf(r))}</small>` : ''}</span></span></td><td class="n">${r.ex}</td><td class="n">${r.win}</td><td class="n big">${r.pts}</td></tr>`).join('')}
+  ${rows.map((r, i) => `<tr class="${r.id === state.me?.id ? 'me' : ''} ${rz(i, rows.length, rows[0]?.pts)}" style="--i:${i}"><td class="rkp">${['🥇', '🥈', '🥉'][i] || i + 1}</td><td><span class="tn">${teamBadge(r)}<span class="rn"><button class="lnk" data-who="${esc(r.id)}" title="Ver palpites">${esc(r.name)}</button>${teamOf(r) ? `<small class="rt">${esc(teamOf(r))}</small>` : ''}</span></span></td><td class="n">${r.ex}</td><td class="n">${r.win}</td><td class="n big">${r.pts}</td></tr>`).join('')}
   </tbody></table>` : `<div class="empty">${state.cloudOn ? 'Ninguém entrou ainda. Seja o primeiro!' : 'Conectando ao banco…'}</div>`}</div>
-  <p style="color:var(--mute);font-size:14px">Toque no nome de alguém para ver os palpites dessa pessoa. Os palpites dos outros só aparecem depois que o jogo termina.</p>${sel ? picksPanel(sel) : ''}`;
+  ${rzLegend(rows.length, rows[0]?.pts)}<p style="color:var(--mute);font-size:14px">Toque no nome de alguém para ver os palpites dessa pessoa. Os palpites dos outros só aparecem depois que o jogo termina.</p>${sel ? picksPanel(sel) : ''}`;
 }
 
 /* ---------- time do coração ---------- */
