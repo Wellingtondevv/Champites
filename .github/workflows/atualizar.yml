@@ -23,7 +23,7 @@ jobs:
           sleep 7
           curl -sf -H "X-Auth-Token: $TOKEN" "$B/standings?season=2026" -o classificacao.json
           sleep 7
-          curl -sf -H "X-Auth-Token: $TOKEN" "$B/scorers?season=2026&limit=30" -o artilharia.json
+          curl -sf -H "X-Auth-Token: $TOKEN" "$B/scorers?season=2026&limit=50" -o artilharia.json
 
       - name: Salvar se mudou
         run: |
