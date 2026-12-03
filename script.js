@@ -667,8 +667,8 @@ function nodeTeam(name, crest, cls = '', score) {
   const empty = !name || name === TBD;
   return `<div class="bn ${cls}${empty ? ' empty' : ''}" title="${esc(name || 'A definir')}">
     <div class="bn-ring">${empty ? '<span class="bn-q">?</span>' : badge(crest, 'bn-img')}</div>
-    <span class="bn-n">${esc(empty ? 'A definir' : name)}</span>
-    ${score != null && score !== '' ? `<b class="bn-s">${score}</b>` : ''}
+    ${empty ? '' : `<span class="bn-n">${esc(name)}</span>`}
+    ${!empty && score != null && score !== '' ? `<b class="bn-s">${score}</b>` : ''}
   </div>`;
 }
 function matchNode(t, r, i, side) {
@@ -725,18 +725,25 @@ function renderChave() {
     champCrest = finalTie.w === 'a' ? finalTie.ab : finalTie.bb;
   }
 
-  const poHtml = po.length ? `<div class="bk-po">
-    <h3>Playoffs</h3>
-    <div class="bk-po-grid">${po.map((t, i) => matchNode(t, 9, i, 'po')).join('')}</div>
-  </div>` : '';
+  // Playoffs: 8 confrontos (16 times, 9º–24º). Sempre mostra os slots.
+  const poSlots = po.length ? po.slice(0, 8) : [];
+  while (poSlots.length < 8) poSlots.push(null);
+  const poHtml = `<div class="bk-po">
+    <div class="bk-po-head">
+      <h3>Playoffs</h3>
+      <p>9º ao 24º da fase de liga · ida e volta · vencedores vão às oitavas</p>
+    </div>
+    <div class="bk-po-grid">${poSlots.map((t, i) => matchNode(t, 9, i, 'po')).join('')}</div>
+  </div>`;
 
   box.innerHTML = `
   <div class="bk-poster">
     <header class="bk-head">
       <span class="bk-star" aria-hidden="true">★</span>
-      <h2>CHAVEAMENTO<br><em>Champions League 2026/27</em></h2>
+      <h2>CHAVEAMENTO<br><em>UEFA Champions League 2026/27</em></h2>
       <span class="bk-star" aria-hidden="true">★</span>
     </header>
+    <p class="bk-format">1º ao 8º <b>direto às oitavas</b> · 9º ao 24º nos <b>playoffs</b> · 25º ao 36º eliminados</p>
     ${poHtml}
     <div class="bk-tree">
       <div class="bk-side left">
@@ -761,7 +768,7 @@ function renderChave() {
         ${champ ? nodeTeam(champ, champCrest, 'champ') : '<div class="bn empty champ"><div class="bn-ring"><span class="bn-q">🏆</span></div><span class="bn-n">Campeão</span></div>'}
       </div>
     </div>
-    <p class="bk-note">Mata-mata em ida e volta (a final é jogo único). O número ao lado do time é o placar agregado. Os confrontos são preenchidos conforme o sorteio oficial.</p>
+    <p class="bk-note">Mata-mata em ida e volta (a final é jogo único). Placar ao lado do time = agregado. Confrontos entram após o sorteio oficial.</p>
   </div>`;
 }
 function render() {
