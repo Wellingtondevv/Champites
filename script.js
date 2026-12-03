@@ -191,18 +191,19 @@ function points(pick, g) {
   if (pick[0] === g.hs && pick[1] === g.as) return 3;
   return sign(pick[0], pick[1]) === sign(g.hs, g.as) ? 1 : 0;
 }
-/* ---------- jogador marca: +2 pts se o jogador escolhido fizer gol; até 2 escolhas por rodada ---------- */
-const SC_PTS = 2, SC_MAX = 2;
-const scKey = g => 'J' + g.id;                       // guardado junto dos palpites: ['Nome', gols na artilharia na hora da escolha, 'Time']
-const scUsed = r => games().filter(g => g.round === r && myPicks()[scKey(g)]).length;
-function scState(pk, g) {                            // 'hit' | 'miss' | 'wait'
-  if (!pk || !g.done) return null;
-  const cur = state.scorers.find(x => x.name === pk[0] && x.team === pk[2]);
-  if (cur && cur.goals > pk[1]) return 'hit';
-  return Date.now() > g.when + 4 * 36e5 ? 'miss' : 'wait';   // dá tempo da artilharia atualizar antes de dar como errado
+/* ---------- jogos em destaque: 2 por rodada, sorteados (iguais para todos), pontos em dobro ---------- */
+const FEAT_N = 2, FEAT_X = 2;
+const featCache = {};
+function featIds(r) {
+  const key = r + ':' + games().length; if (featCache[key]) return featCache[key];
+  let a = 1779033703 ^ (r * 2654435761); const rnd = () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const l = games().filter(g => g.round === r).map(g => g.id).sort((x, y) => x.localeCompare(y, 'en', { numeric: true }));
+  for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; }
+  return featCache[key] = new Set(l.slice(0, FEAT_N));
 }
-const scPts = (picks, g) => scState(picks[scKey(g)], g) === 'hit' ? SC_PTS : 0;
-const total = picks => games().reduce((s, g) => s + (points(picks[g.id], g) || 0) + scPts(picks, g), 0);
+const isFeat = g => featIds(g.round).has(g.id);
+const mult = g => isFeat(g) ? FEAT_X : 1;
+const total = picks => games().reduce((s, g) => s + (points(picks[g.id], g) || 0) * mult(g), 0);
 function stats(picks) {
   let ex = 0, win = 0, miss = 0;
   games().forEach(g => { const p = points(picks[g.id], g); if (p === 3) ex++; else if (p === 1) win++; else if (p === 0) miss++; });
@@ -220,7 +221,7 @@ function groupPicks(g) {   // palpites dos outros só aparecem depois que o jogo
   all.sort((a, b) => (b.id === state.me?.id) - (a.id === state.me?.id));
   return `<details class="amigos"><summary>Palpites da galera (${all.length})</summary><ul>${all.map(p => {
     const pt = points(p.picks[g.id], g);
-    return `<li><span class="tn">${teamBadge(p)}${esc(p.name)}${p.id === state.me?.id ? ' (você)' : ''}</span><b>${esc(p.picks[g.id][0])} × ${esc(p.picks[g.id][1])}</b>${pt === null ? '<span></span>' : `<span class="pts p${pt}">+${pt}</span>`}</li>`; }).join('')}</ul></details>`;
+    return `<li><span class="tn">${teamBadge(p)}${esc(p.name)}${p.id === state.me?.id ? ' (você)' : ''}</span><b>${esc(p.picks[g.id][0])} × ${esc(p.picks[g.id][1])}</b>${pt === null ? '<span></span>' : `<span class="pts p${pt}">+${pt * mult(g)}</span>`}</li>`; }).join('')}</ul></details>`;
 }
 const verdict = pt => pt === 3 ? '<span class="vd v3">✓ Cravou</span>' : pt === 1 ? '<span class="vd v1">✓ Acertou o vencedor</span>' : pt === 0 ? '<span class="vd v0">✗ Errou</span>' : '<span class="vd vw">⏳ Aguardando</span>';
 function picksPanel(r) {
@@ -231,7 +232,7 @@ function picksPanel(r) {
   const sum = `<div class="psum"><span><b>${pts}</b> pts</span><span><b>${st.ex}</b> cravadas</span><span><b>${st.win}</b> vencedor</span><span><b>${st.miss}</b> erros</span></div>`;
   return `<div class="panel"><h3 style="margin:0 0 8px" class="tn">${teamBadge(r)}Palpites de ${esc(r.name)}${own ? ' (você)' : ''}</h3>${sum}${list.length ? `<div style="overflow-x:auto"><table><thead><tr><th>Jogo</th><th class="n">Palpite</th><th class="n">Real</th><th>Resultado</th><th class="n">Pts</th></tr></thead><tbody>${list.map(g => {
     const p = r.picks[g.id], pt = points(p, g);
-    return `<tr><td><span class="tn">${badge(g.hb, 'mini')}${esc(g.home)}</span> × <span class="tn">${esc(g.away)}${badge(g.ab, 'mini')}</span><br><small style="color:var(--mute)">${RN(g.round)}</small></td><td class="n">${esc(p[0])} × ${esc(p[1])}</td><td class="n">${g.done ? g.hs + ' × ' + g.as : '—'}</td><td>${verdict(pt)}</td><td class="n">${pt === null ? '…' : '+' + pt}</td></tr>`; }).join('')}</tbody></table></div>` : `<div class="empty">${hidden ? 'Nenhum jogo dessa pessoa terminou ainda.' : 'Essa pessoa ainda não tem palpites.'}</div>`}${hidden ? `<p class="lock" style="margin:10px 0 0">🔒 ${hidden} ${hidden === 1 ? 'palpite escondido' : 'palpites escondidos'} até o jogo terminar.</p>` : ''}</div>`;
+    return `<tr><td><span class="tn">${badge(g.hb, 'mini')}${esc(g.home)}</span> × <span class="tn">${esc(g.away)}${badge(g.ab, 'mini')}</span><br><small style="color:var(--mute)">${RN(g.round)}</small></td><td class="n">${esc(p[0])} × ${esc(p[1])}</td><td class="n">${g.done ? g.hs + ' × ' + g.as : '—'}</td><td>${verdict(pt)}</td><td class="n">${pt === null ? '…' : '+' + pt * mult(g)}</td></tr>`; }).join('')}</tbody></table></div>` : `<div class="empty">${hidden ? 'Nenhum jogo dessa pessoa terminou ainda.' : 'Essa pessoa ainda não tem palpites.'}</div>`}${hidden ? `<p class="lock" style="margin:10px 0 0">🔒 ${hidden} ${hidden === 1 ? 'palpite escondido' : 'palpites escondidos'} até o jogo terminar.</p>` : ''}</div>`;
 }
 
 const left = w => { const m = Math.max(0, Math.round((w - Date.now()) / 6e4)), d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60);
@@ -244,7 +245,7 @@ function setPts() { const pm = $('#pts-me'), tx = (mine() ? ptsOf(mine()) : 0) +
   if (pm.textContent !== tx) { pm.textContent = tx; pm.classList.remove('bump'); void pm.offsetWidth; pm.classList.add('bump'); } }
 const crest = u => u ? `<div class="crest">${badge(u)}</div>` : '';
 function card(g, i = 0) {
-  const locked = Date.now() >= g.when, p = myPicks()[g.id], pts = points(p, g);
+  const locked = Date.now() >= g.when, p = myPicks()[g.id], pts = points(p, g), pv = pts == null ? null : pts * mult(g);
   const dec = g.done && g.hs !== g.as, hw = dec ? (g.hs > g.as ? 'w' : 'l') : '', aw = dec ? (g.hs > g.as ? 'l' : 'w') : '';
   const hr = new Date(g.when).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
   const st = g.done ? '<span class="st">Encerrado</span>' : locked ? '<span class="st live"><i class="dot"></i>Em andamento</span>' : '';
@@ -255,31 +256,19 @@ function card(g, i = 0) {
         <input type="number" inputmode="numeric" min="0" max="30" data-a="${g.id}" value="${p ? p[1] : ''}" ${locked ? 'disabled' : ''} aria-label="Gols ${esc(g.away)}">
       </div>`;
   let foot;
-  if (g.done) foot = `<span>Seu palpite: ${p ? p[0] + ' × ' + p[1] : '—'}</span><span class="pts p${pts ?? 0}">${p ? (pts === 3 ? '🎯 ' : '') + '+' + pts + ' pt' + (pts === 1 ? '' : 's') : 'sem palpite'}</span>`;
+  if (g.done) foot = `<span>Seu palpite: ${p ? p[0] + ' × ' + p[1] : '—'}</span><span class="pts p${pts ?? 0}">${p ? (pts === 3 ? '🎯 ' : '') + '+' + pv + ' pt' + (pv === 1 ? '' : 's') : 'sem palpite'}</span>`;
   else if (locked) foot = `<span>Palpites fechados${p ? ` · seu palpite ${p[0]} × ${p[1]}` : ''}</span>`;
   else foot = `<span>${p ? 'Palpite salvo' : 'Sem palpite'} · <em class="cd" data-when="${g.when}">${left(g.when)}</em></span><button class="btn ${p ? 'ghost' : ''}" data-save="${g.id}">${p ? 'Atualizar' : 'Salvar palpite'}</button>`;
-  return `<article class="game ${g.done ? 'done' : locked ? 'live' : ''} ${g.done && pts === 3 ? 'hit3' : ''}" style="--i:${Math.min(i, 14)}">
+  return `<article class="game ${g.done ? 'done' : locked ? 'live' : ''} ${g.done && pts === 3 ? 'hit3' : ''} ${isFeat(g) ? 'feat' : ''}" style="--i:${Math.min(i, 14)}">${isFeat(g) ? `<div class="featb">🔥 Jogo em destaque · pontos x${FEAT_X}</div>` : ''}
     <div class="meta"><span class="l"><b class="hr">${hr}</b>${st}</span><span class="ven">${esc(g.venue || '')}</span></div>
     <div class="row"><div class="tm ${hw}">${crest(g.hb)}<span>${esc(g.home)}</span></div>${mid}<div class="tm away ${aw}">${crest(g.ab)}<span>${esc(g.away)}</span></div></div>
-    ${scorerBox(g)}<div class="foot">${foot}</div>${groupPicks(g)}</article>`;
-}
-function scorerBox(g) {
-  const pk = myPicks()[scKey(g)], locked = Date.now() >= g.when;
-  if (locked) {
-    if (!pk) return '';
-    const st = scState(pk, g);
-    return `<div class="scbox">⭐ Jogador marca: <b>${esc(pk[0])}</b> ${st === 'hit' ? `<span class="pts p3">⚽ +${SC_PTS} pts</span>` : st === 'miss' ? '<span class="pts p0">não marcou</span>' : '<span class="vd vw">⏳ Aguardando</span>'}</div>`;
-  }
-  const cand = state.scorers.filter(x => x.team === g.home || x.team === g.away);
-  if (!cand.length) return '';
-  const used = scUsed(g.round), full = !pk && used >= SC_MAX, off = !state.me || full;
-  return `<div class="scbox"><label>⭐ Jogador marca <small>+${SC_PTS} pts · ${used}/${SC_MAX} nesta rodada</small></label>
-    <select data-sc="${g.id}" ${off ? 'disabled' : ''} aria-label="Jogador que vai marcar">
-      <option value="">${!state.me ? 'Entre no bolão para escolher' : full ? 'Você já usou as 2 escolhas da rodada' : '— escolher jogador —'}</option>
-      ${cand.map(x => `<option value="${state.scorers.indexOf(x)}" ${pk && pk[0] === x.name && pk[2] === x.team ? 'selected' : ''}>${esc(x.name)} (${esc(x.team)}) · ${x.goals} gols</option>`).join('')}
-    </select></div>`;
+    <div class="foot">${foot}</div>${groupPicks(g)}</article>`;
 }
 
+function featInfo(r) {
+  const f = games().filter(g => g.round === r && isFeat(g)); if (!f.length) return '';
+  return `<div class="featinfo">🔥 <b>${f.length === 1 ? 'Jogo em destaque' : f.length + ' jogos em destaque'}</b> nesta rodada: pontos em dobro (placar exato = ${3 * FEAT_X} pts, vencedor ou empate = ${FEAT_X} pts). ${f.map(g => `<span>${esc(g.home)} × ${esc(g.away)}</span>`).join('')}</div>`;
+}
 function renderJogos() {
   if (!games().length) { $('#v-jogos').innerHTML = state.loading ? skel() : tokenPanel(); return; }
   const list = games().filter(g => g.round === state.round).sort((a, b) => a.when - b.when);
@@ -295,7 +284,7 @@ function renderJogos() {
     <select id="rsel" aria-label="Escolher rodada">${Array.from({ length: ROUNDS }, (_, i) => i + 1).map(n =>
       `<option value="${n}" ${n === state.round ? 'selected' : ''}>${RN(n)}${n === currentRound() ? ' (atual)' : ''}</option>`).join('')}</select>
     <button class="nav" data-r="1" ${state.round >= ROUNDS ? 'disabled' : ''} aria-label="Próxima rodada">›</button></div>
-    ${prog}${list.length ? body : '<div class="empty">Sem jogos nesta rodada.</div>'}`;
+    ${featInfo(state.round)}${prog}${list.length ? body : '<div class="empty">Sem jogos nesta rodada.</div>'}`;
 }
 
 function teams() {
@@ -648,16 +637,6 @@ document.addEventListener('click', async e => {
     catch (err) { t.textContent = 'Erro ao salvar'; state.cloudErr = cloudMsg(err); }
     return setTimeout(render, 800);
   }
-});
-document.addEventListener('change', async e => {
-  const el = e.target; if (el.dataset?.sc === undefined) return;
-  const g = games().find(x => x.id === el.dataset.sc);
-  if (!g || !state.me || Date.now() >= g.when) return render();
-  const x = el.value === '' ? null : state.scorers[+el.value], val = x ? [x.name, x.goals, x.team] : null;
-  if (val && !myPicks()[scKey(g)] && scUsed(g.round) >= SC_MAX) { toast('Você já usou as 2 escolhas desta rodada', true); return render(); }
-  try { await cloud.save(state.me.id, { [scKey(g)]: val }); if (mine()) mine().picks[scKey(g)] = val; toast(val ? 'Jogador salvo ✓' : 'Escolha removida ✓'); }
-  catch (err) { toast('⚠ ' + cloudMsg(err), true); }
-  render();
 });
 document.addEventListener('change', e => { if (e.target.id === 'rsel') { const d = Math.sign(+e.target.value - state.round); state.round = +e.target.value; play(String(d)); render(); } });
 
