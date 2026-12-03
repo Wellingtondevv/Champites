@@ -2,6 +2,7 @@
    Jogos: jogos.json (robô do GitHub) ou football-data.org. Palpites e ranking: Firebase Firestore. */
 const SEASON = '2026';
 const ROUNDS = 13;   // 1-8 fase de liga, 9 playoffs, 10 oitavas, 11 quartas, 12 semi, 13 final
+const TBD = 'A definir';
 const STG = { PLAYOFFS: 9, KNOCKOUT_ROUND_PLAY_OFFS: 9, LAST_16: 10, QUARTER_FINALS: 11, SEMI_FINALS: 12, FINAL: 13 };
 const RN = n => n <= 8 ? 'Rodada ' + n : ['Playoffs', 'Oitavas de final', 'Quartas de final', 'Semifinal', 'Final'][n - 9] || 'Fase ' + n;
 const API = `https://api.football-data.org/v4/competitions/CL/matches?season=${SEASON}`;
@@ -104,9 +105,10 @@ function norm(m) {
   const f = m.score?.fullTime || {};
   return {
     id: String(m.id), round: m.stage && m.stage !== 'LEAGUE_STAGE' ? (STG[m.stage] || 9) : m.matchday, when: Date.parse(m.utcDate),
-    home: m.homeTeam.shortName || m.homeTeam.name, away: m.awayTeam.shortName || m.awayTeam.name,
+    home: m.homeTeam.shortName || m.homeTeam.name || TBD, away: m.awayTeam.shortName || m.awayTeam.name || TBD,
     hb: m.homeTeam.crest, ab: m.awayTeam.crest, venue: '',
-    done: m.status === 'FINISHED' && f.home != null, hs: f.home ?? null, as: f.away ?? null
+    done: m.status === 'FINISHED' && f.home != null, hs: f.home ?? null, as: f.away ?? null,
+    ph: m.score?.penalties?.home ?? null, pa: m.score?.penalties?.away ?? null
   };
 }
 const games = () => state.all.g;
@@ -154,7 +156,7 @@ function computeTable() { // plano B: calcula pelos resultados quando não há c
   const m = new Map();
   const row = (n, c) => { if (!m.has(n)) m.set(n, { name: n, crest: c, j: 0, v: 0, e: 0, d: 0, gp: 0, gc: 0, pts: 0 }); return m.get(n); };
   games().forEach(g => {
-    const h = row(g.home, g.hb), a = row(g.away, g.ab); if (!g.done) return;
+    if (g.home === TBD || g.away === TBD) return; const h = row(g.home, g.hb), a = row(g.away, g.ab); if (!g.done) return;
     h.j++; a.j++; h.gp += g.hs; h.gc += g.as; a.gp += g.as; a.gc += g.hs;
     if (g.hs > g.as) { h.v++; h.pts += 3; a.d++; } else if (g.hs < g.as) { a.v++; a.pts += 3; h.d++; } else { h.e++; a.e++; h.pts++; a.pts++; }
   });
@@ -214,14 +216,30 @@ function stats(picks) {
 const fmt = ms => new Date(ms).toLocaleString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 const badge = (u, c = '') => u ? `<img ${c ? `class="${c}" ` : ''}src="${esc(u)}" alt="" loading="lazy" decoding="async" onerror="this.style.visibility='hidden'">` : '';
 
+/* ---------- provocações: reações nos palpites dos outros (guardadas nos palpites de quem reage: 'R:jogo:alvo') ---------- */
+const RX = ['👏', '🤡', '😭', '🔥'];
+function rxIndex() {
+  const ix = {};
+  Object.values(state.players).forEach(pl => Object.entries(pl.picks).forEach(([k, v]) => {
+    if (k[0] !== 'R' || k[1] !== ':' || !v) return;
+    const e = (ix[k.slice(2)] ||= {}); (e[v] ||= []).push(pl.id); }));
+  return ix;
+}
+function rxRow(g, p) {
+  const e = (state.rx || {})[g.id + ':' + p.id] || {}, own = p.id === state.me?.id;
+  const b = RX.map(x => { const n = (e[x] || []).length, on = !!e[x]?.includes(state.me?.id);
+    return own || !state.me ? (n ? `<span class="rxb">${x} ${n}</span>` : '')
+      : `<button class="rxb ${on ? 'on' : ''}" data-rx="${g.id}|${p.id}|${x}" aria-label="Reagir ${x}">${x}${n ? ' ' + n : ''}</button>`; }).join('');
+  return b ? `<div class="rxrow">${b}</div>` : '';
+}
 function groupPicks(g) {   // palpites dos outros só aparecem depois que o jogo termina
   const all = Object.values(state.players).filter(p => p.picks[g.id]);
   if (!all.length) return '';
   if (!g.done) return `<p class="amigos lock">🔒 ${all.length} ${all.length === 1 ? 'palpite' : 'palpites'} — os palpites dos outros aparecem quando o jogo terminar.</p>`;
   all.sort((a, b) => (b.id === state.me?.id) - (a.id === state.me?.id));
-  return `<details class="amigos"><summary>Palpites da galera (${all.length})</summary><ul>${all.map(p => {
+  return `<details class="amigos" data-g="${g.id}" ${state.openG?.has(g.id) ? 'open' : ''}><summary>Palpites da galera (${all.length})</summary><ul>${all.map(p => {
     const pt = points(p.picks[g.id], g);
-    return `<li><span class="tn">${teamBadge(p)}${esc(p.name)}${p.id === state.me?.id ? ' (você)' : ''}</span><b>${esc(p.picks[g.id][0])} × ${esc(p.picks[g.id][1])}</b>${pt === null ? '<span></span>' : `<span class="pts p${pt}">+${pt * mult(g)}</span>`}</li>`; }).join('')}</ul></details>`;
+    return `<li><span class="tn">${teamBadge(p)}${esc(p.name)}${p.id === state.me?.id ? ' (você)' : ''}</span><b>${esc(p.picks[g.id][0])} × ${esc(p.picks[g.id][1])}</b>${pt === null ? '<span></span>' : `<span class="pts p${pt}">+${pt * mult(g)}</span>`}${rxRow(g, p)}</li>`; }).join('')}</ul></details>`;
 }
 const verdict = pt => pt === 3 ? '<span class="vd v3">✓ Cravou</span>' : pt === 1 ? '<span class="vd v1">✓ Acertou o vencedor</span>' : pt === 0 ? '<span class="vd v0">✗ Errou</span>' : '<span class="vd vw">⏳ Aguardando</span>';
 function picksPanel(r) {
@@ -289,7 +307,7 @@ function renderJogos() {
 
 function teams() {
   const m = new Map();
-  games().forEach(g => { m.set(g.home, g.hb); m.set(g.away, g.ab); });
+  games().forEach(g => { if (g.home !== TBD) m.set(g.home, g.hb); if (g.away !== TBD) m.set(g.away, g.ab); });
   return [...m].sort((a, b) => a[0].localeCompare(b[0], 'pt'));
 }
 function formDots(name, n = 5) {
@@ -506,10 +524,51 @@ function askFav() {   // quem já estava logado e nunca escolheu: pergunta o tim
   state.favAsked = 1; if (store.get('asked.' + state.me.id, 0)) return;
   store.set('asked.' + state.me.id, 1); openFav();
 }
+/* ---------- chaveamento (mata-mata) ---------- */
+const need = r => r === 13 ? 1 : 2;   // jogos por confronto (a final é única)
+function ties(r) {
+  const L = games().filter(g => g.round === r).sort((a, b) => a.when - b.when), m = new Map(), out = [], tbd = [];
+  L.forEach(g => {
+    if (g.home === TBD || g.away === TBD) return tbd.push(g);
+    const k = [g.home, g.away].sort().join('|'); let t = m.get(k);
+    if (!t) { t = { a: g.home, ab: g.hb, b: g.away, bb: g.ab, legs: [] }; m.set(k, t); out.push(t); }
+    t.legs.push(g);
+  });
+  tbd.slice(0, Math.ceil(tbd.length / need(r))).forEach(g => out.push({ tbd: true, legs: [g] }));
+  out.forEach(t => {
+    if (t.tbd) return;
+    let sa = 0, sb = 0, n = 0;
+    t.legs.forEach(g => { if (!g.done) return; n++; const ah = g.home === t.a; sa += ah ? g.hs : g.as; sb += ah ? g.as : g.hs; });
+    t.sa = sa; t.sb = sb; t.n = n;
+    if (n >= need(r)) {
+      if (sa !== sb) t.w = sa > sb ? 'a' : 'b';
+      else { const g = t.legs[t.legs.length - 1], ah = g.home === t.a; if (g.ph != null) t.w = (ah ? g.ph : g.pa) > (ah ? g.pa : g.ph) ? 'a' : 'b'; }
+    }
+  });
+  return out;
+}
+function tieCard(t, r, i) {
+  const d = g => new Date(g.when).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+  if (t.tbd) { const g = t.legs[0];
+    return `<div class="tie tbd" style="--i:${i}"><div class="tt">${badge(g.hb, 'mini')}<span>${esc(g.home)}</span></div><div class="tt">${badge(g.ab, 'mini')}<span>${esc(g.away)}</span></div><small>${need(r) === 2 ? 'Ida ' : ''}${d(g)}</small></div>`; }
+  const lg = t.legs.map((g, k) => { const ah = g.home === t.a, lab = need(r) === 1 ? 'Jogo' : k ? 'Volta' : 'Ida';
+    if (!g.done) return `${lab} ${d(g)}`;
+    return `${lab} ${ah ? g.hs : g.as}×${ah ? g.as : g.hs}${g.ph != null ? ` (pên ${ah ? g.ph : g.pa}×${ah ? g.pa : g.ph})` : ''}`; }).join(' · ');
+  return `<div class="tie ${t.w ? 'fin' : ''}" style="--i:${i}">${[['a', t.sa], ['b', t.sb]].map(([k, v]) =>
+    `<div class="tt ${t.w === k ? 'w' : t.w ? 'l' : ''}">${badge(t[k + 'b'], 'mini')}<span>${esc(t[k])}</span><b>${t.n ? v : '–'}</b></div>`).join('')}<small>${lg}</small></div>`;
+}
+function renderChave() {
+  const box = $('#v-chave');
+  if (!games().length) { box.innerHTML = state.loading ? skel() : '<div class="empty">Carregando jogos…</div>'; return; }
+  const cols = [9, 10, 11, 12, 13].map(r => { const ts = ties(r);
+    return `<div class="bcol"><h4>${RN(r)}<small>${ts.length ? ts.filter(t => t.w).length + '/' + ts.length : ''}</small></h4>${r === 13 ? '<svg class="ftaca" viewBox="0 0 120 150" aria-hidden="true"><use href="#taca"/></svg>' : ''}${ts.length ? ts.map((t, i) => tieCard(t, r, i)).join('') : '<div class="tie tbd"><div class="tt"><span>Aguardando definição</span></div></div>'}</div>`; }).join('');
+  box.innerHTML = `<p class="bnote">Mata-mata em ida e volta (a final é jogo único): o número grande é o placar agregado. Arraste para o lado para ver todas as fases.</p><div class="bracket">${cols}</div>`;
+}
 function render() {
-  setPts(); warmCrests(); askFav();
+  setPts(); state.rx = rxIndex(); warmCrests(); askFav();
   if (state.view === 'jogos') renderJogos();
   else if (state.view === 'times') renderTimes();
+  else if (state.view === 'chave') renderChave();
   else if (state.view === 'class') renderClass();
   else if (state.view === 'art') renderArt();
   else if (state.view === 'grupos') renderGrupos();
@@ -519,7 +578,7 @@ function renderSafe() { // não apaga o que a pessoa está digitando
   if (document.activeElement?.matches?.('input,textarea,select')) { setPts(); return; }
   render();
 }
-const VIEWS = ['jogos', 'times', 'class', 'art', 'ranking', 'grupos'];
+const VIEWS = ['jogos', 'times', 'chave', 'class', 'art', 'ranking', 'grupos'];
 function swapView(v, dir) {
   state.view = v; play(String(dir || ''));
   document.querySelectorAll('#tabs button, .hnav button').forEach(b => b.classList.toggle('on', b.dataset.view === v));
@@ -597,6 +656,13 @@ document.addEventListener('click', async e => {
   if (t.dataset.fav !== undefined) return openFav();
   if (t.dataset.close !== undefined) return closeFav();
   if (t.dataset.pick !== undefined) { setFav(t.dataset.pick); return closeFav(); }
+  if (t.dataset.rx) {
+    if (!state.me) return;
+    const [gid, tid, em] = t.dataset.rx.split('|'), key = 'R:' + gid + ':' + tid, val = myPicks()[key] === em ? null : em; t.disabled = true;
+    try { await cloud.save(state.me.id, { [key]: val }); if (mine()) mine().picks[key] = val; navigator.vibrate?.(20); }
+    catch (err) { toast('⚠ ' + cloudMsg(err), true); }
+    return render();
+  }
   if (t.dataset.view) return show(t.dataset.view);
   if (t.dataset.grp !== undefined) { setGrp(t.dataset.grp); state.who = ''; return render(); }
   if (t.dataset.gjoin) { t.disabled = true; try { await joinGroup(t.dataset.gjoin); toast('Você entrou no grupo ✓'); } catch (e2) { toast('⚠ ' + groupErr(e2), true); } return render(); }
@@ -656,6 +722,7 @@ $('#theme').onclick = () => {
 const icon = () => $('#theme').textContent = document.documentElement.dataset.theme === 'dark' ? '☀' : '☾';
 icon();
 
+document.addEventListener('toggle', e => { const d = e.target; if (d.dataset?.g) (state.openG ||= new Set())[d.open ? 'add' : 'delete'](d.dataset.g); }, true);
 $('.brand').onclick = () => show('jogos');
 document.addEventListener('click', e => { if (e.target.id === 'favdlg') closeFav(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeHm(); closeFav(); $('#tpick')?.classList.remove('open'); } });
