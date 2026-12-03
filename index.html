@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Apito Champions</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230a1038'/%3E%3Ctext x='32' y='47' font-size='40' text-anchor='middle' fill='white'%3E%E2%98%85%3C/text%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=1">
+<script>
+  // aplica o tema antes de renderizar (evita piscar)
+  try {
+    var t = localStorage.getItem('ucl26.theme') || 'dark';
+    document.documentElement.dataset.theme = t;
+  } catch (e) {}
+</script>
+<script>
+  // abertura: toca 1 vez por sessão (use ?intro na URL para ver de novo)
+  try {
+    var skip = sessionStorage.getItem('ucl.intro') || matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (skip && location.search.indexOf('intro') < 0) document.documentElement.classList.add('no-intro');
+  } catch (e) {}
+</script>
+</head>
+<body>
+<div id="intro" aria-hidden="true">
+  <div class="ibox">
+    <i class="iring"></i><i class="iring"></i><i class="iring"></i>
+    <span class="istar">★</span>
+    <h2 class="ititle">CHAMPIONS<em>LEAGUE</em></h2>
+    <p class="itag">Dê seu palpite · 2026/27</p>
+  </div>
+</div>
+<script>
+(function () {
+  var box = document.getElementById('intro'); if (!box) return;
+  var root = document.documentElement;
+  if (root.classList.contains('no-intro')) { box.remove(); return; }
+  root.classList.add('intro-on');
+  try { sessionStorage.setItem('ucl.intro', '1'); } catch (e) {}
+  function end() { root.classList.remove('intro-on'); box.remove(); }
+  box.addEventListener('click', function () { box.classList.add('out'); setTimeout(end, 260); });
+  setTimeout(end, 3000);   // garantia: nunca trava o site
+})();
+</script>
+<header class="top">
+  <div class="brand"><span class="logo"><span class="ball" aria-hidden="true"></span></span><h1>Apito <b>Champions</b></h1></div>
+  <nav class="hnav" aria-label="Páginas do site">
+    <button class="hm-btn on" data-hm aria-haspopup="true" aria-expanded="false" aria-controls="hmenu"><span aria-hidden="true">☰</span> <span class="hm-l">Jogos</span></button>
+    <button data-view="times">Times</button>
+    <button data-view="ranking">Ranking</button>
+    <button data-view="grupos">Grupos</button>
+  </nav>
+  <div class="top-right">
+    <span id="pts-me" class="chip" title="Seus pontos">0 pts</span>
+    <button id="theme" class="icon-btn" aria-label="Alternar tema claro/escuro"></button>
+  </div>
+</header>
+
+<nav class="tabs" id="tabs" role="tablist" aria-label="Páginas do site">
+  <div class="tabs-in">
+    <button class="hm-btn on" data-hm aria-haspopup="true" aria-expanded="false" aria-controls="hmenu"><span aria-hidden="true">☰</span> <span class="hm-l">Jogos</span></button>
+    <button data-view="times" role="tab">Times</button>
+    <button data-view="ranking" role="tab">Ranking</button>
+    <button data-view="grupos" role="tab">Grupos</button>
+  </div>
+</nav>
+
+<main>
+  <section class="uhero" id="hero" aria-label="Champions League">
+    <i class="ubeam"></i><i class="ubeam b2"></i>
+    <div>
+      <h2>CHAMPIONS<em>LEAGUE</em></h2>
+      <p>Dê seu palpite · 2026/27</p>
+    </div>
+    <div class="uorb" aria-hidden="true">
+      <div class="ring"><i style="--a:0">★</i><i style="--a:72">★</i><i style="--a:144">★</i><i style="--a:216">★</i><i style="--a:288">★</i></div>
+      <div class="ring r2"><i style="--a:0">★</i><i style="--a:120">★</i><i style="--a:240">★</i></div>
+      <span class="core"></span>
+    </div>
+  </section>
+  <div id="status" class="status" aria-live="polite"></div>
+  <section id="v-jogos"></section>
+  <section id="v-times" hidden></section>
+  <section id="v-class" hidden></section>
+  <section id="v-art" hidden></section>
+  <section id="v-ranking" hidden></section>
+  <section id="v-grupos" hidden></section>
+</main>
+
+<footer>Acertou o placar: <b>3 pts</b> · Acertou vencedor ou empate: <b>1 pt</b> · Palpites fecham no apito inicial.<p class="ctt">Dúvidas ou sugestões? <a href="https://wa.me/5518997791322" target="_blank" rel="noopener">(18) 99779-1322</a></p><p class="ctt" style="opacity:.5;font-size:12px">versão 1</p></footer>
+<div id="hmenu" class="hmenu" role="menu" hidden>
+  <button data-view="jogos" role="menuitem">⚽ Jogos</button>
+  <button data-view="class" role="menuitem">📊 Classificação</button>
+  <button data-view="art" role="menuitem">🥇 Artilharia</button>
+</div>
+<script src="script.js?v=1"></script>
+</body>
+</html>
