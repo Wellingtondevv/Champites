@@ -1291,3 +1291,63 @@ span.rxb { cursor: default; } button.rxb:hover { transform: scale(1.12); }
 .bk-po-head p { margin: 0; color: #8aa8d8; font-size: 12px; }
 .bn.empty { justify-content: center; grid-template-columns: 32px; }
 .bn.empty.champ { grid-template-columns: 44px 1fr; }
+
+
+/* ===== Playoffs nas laterais + poster sempre "noite Champions" ===== */
+.bk-poster {
+  /* trava o visual do poster independente do tema claro/escuro do site */
+  color: #e8f0ff !important;
+  background:
+    radial-gradient(120% 80% at 50% 0%, #1a4bb8 0%, #0a2460 42%, #04102e 100%) !important;
+  border: 1px solid rgba(150, 185, 255, .18);
+}
+.bk-poster .bm {
+  background: rgba(8, 24, 64, .55);
+  border-color: rgba(150, 185, 255, .22);
+  color: #e8f0ff;
+}
+.bk-poster .bn-n { color: #e8f0ff; }
+.bk-poster .bn-s { color: #c5d8ff; }
+.bk-poster .bm-meta { color: #8aa8d8; border-top-color: rgba(150,185,255,.2); }
+.bk-poster .bn.win .bn-n { color: #ffe9a0; }
+.bk-poster .bn.win .bn-s { color: #f2c14e; }
+
+.bk-stage {
+  display: grid;
+  grid-template-columns: minmax(110px, 160px) 1fr minmax(110px, 160px);
+  gap: 10px;
+  align-items: stretch;
+}
+.bk-po-col {
+  display: flex; flex-direction: column; gap: 6px; min-width: 0;
+}
+.bk-po-col > h4 {
+  margin: 0; text-align: center;
+  font: 800 12px/1.2 "Barlow Condensed", sans-serif;
+  letter-spacing: 1px; text-transform: uppercase; color: #f2c14e;
+}
+.bk-po-col .bk-stack { flex: 1; gap: 8px; justify-content: space-around; }
+.bk-po-col .bm {
+  border-style: dashed;
+  border-color: rgba(242, 193, 78, .35);
+  background: rgba(242, 193, 78, .06);
+}
+.bk-tree { min-width: 0; }
+
+@media (max-width: 900px) {
+  .bk-stage {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+  .bk-po-col .bk-stack {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .bk-po-col > h4 { font-size: 13px; color: #f2c14e; }
+}
+@media (max-width: 600px) {
+  .bk-po-col .bk-stack {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
