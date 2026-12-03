@@ -846,7 +846,10 @@ tr.z-tit td:nth-child(2)::after { content: "🏆 TÍTULO"; background: var(--z-t
 tr.z-rb td:nth-child(2)::after { content: "⬇ REBAIXAMENTO"; background: var(--z-z4); color: #fff; }
 .k-tit { background: var(--z-tit); } .k-rb { background: var(--z-z4); }
 
-/* ===== Jogador marca ===== */
-.scbox { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 10px 0 0; padding: 8px 10px; border-radius: 10px; background: var(--field); font-size: 14px; }
-.scbox label { font-weight: 700; } .scbox label small { color: var(--mute); font-weight: 500; }
-.scbox select { flex: 1 1 200px; min-width: 0; }
+
+/* ===== Jogo em destaque (pontos x2) ===== */
+.game.feat { border-color: var(--z-tit); box-shadow: 0 0 0 1px var(--z-tit), 0 0 26px -8px var(--z-tit); }
+.featb { margin: -2px 0 8px; padding: 3px 10px; width: fit-content; border-radius: 99px; background: linear-gradient(100deg, var(--z-tit) 30%, #fff3c4 50%, var(--z-tit) 70%) 0 0 / 250% 100%; color: #1a1200; font: 800 13px/1.5 "Barlow Condensed", sans-serif; letter-spacing: .8px; text-transform: uppercase; animation: shine 3.5s linear infinite; }
+.featinfo { margin: 0 0 12px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--z-tit); background: color-mix(in srgb, var(--z-tit) 10%, transparent); font-size: 14px; }
+.featinfo span { display: inline-block; margin: 6px 6px 0 0; padding: 2px 9px; border-radius: 99px; background: var(--field); font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .featb { animation: none; } }
