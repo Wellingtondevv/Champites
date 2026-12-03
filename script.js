@@ -718,6 +718,11 @@ function renderChave() {
   while (qfL.length < 2) qfL.push(null); while (qfR.length < 2) qfR.push(null);
   while (sfL.length < 1) sfL.push(null); while (sfR.length < 1) sfR.push(null);
 
+  // Playoffs: 8 confrontos nas laterais (4 + 4)
+  const poSlots = po.length ? po.slice(0, 8) : [];
+  while (poSlots.length < 8) poSlots.push(null);
+  const [poL, poR] = [poSlots.slice(0, 4), poSlots.slice(4, 8)];
+
   const finalTie = fin[0] || null;
   let champ = null, champCrest = '';
   if (finalTie && finalTie.w) {
@@ -725,15 +730,9 @@ function renderChave() {
     champCrest = finalTie.w === 'a' ? finalTie.ab : finalTie.bb;
   }
 
-  // Playoffs: 8 confrontos (16 times, 9º–24º). Sempre mostra os slots.
-  const poSlots = po.length ? po.slice(0, 8) : [];
-  while (poSlots.length < 8) poSlots.push(null);
-  const poHtml = `<div class="bk-po">
-    <div class="bk-po-head">
-      <h3>Playoffs</h3>
-      <p>9º ao 24º da fase de liga · ida e volta · vencedores vão às oitavas</p>
-    </div>
-    <div class="bk-po-grid">${poSlots.map((t, i) => matchNode(t, 9, i, 'po')).join('')}</div>
+  const poCol = (list, side) => `<div class="bk-po-col" data-side="${side}">
+    <h4>Playoffs</h4>
+    <div class="bk-stack">${list.map((t, i) => matchNode(t, 9, i, 'po' + side)).join('')}</div>
   </div>`;
 
   box.innerHTML = `
@@ -743,23 +742,26 @@ function renderChave() {
       <h2>CHAVEAMENTO<br><em>UEFA Champions League 2026/27</em></h2>
       <span class="bk-star" aria-hidden="true">★</span>
     </header>
-    <p class="bk-format">1º ao 8º <b>direto às oitavas</b> · 9º ao 24º nos <b>playoffs</b> · 25º ao 36º eliminados</p>
-    ${poHtml}
-    <div class="bk-tree">
-      <div class="bk-side left">
-        ${halfCol(r16L, 10, 'L', 4)}
-        ${halfCol(qfL, 11, 'L', 2)}
-        ${halfCol(sfL, 12, 'L', 1)}
+    <p class="bk-format">1º ao 8º <b>direto às oitavas</b> · 9º ao 24º nos <b>playoffs</b> (lados) · 25º ao 36º eliminados</p>
+    <div class="bk-stage">
+      ${poCol(poL, 'L')}
+      <div class="bk-tree">
+        <div class="bk-side left">
+          ${halfCol(r16L, 10, 'L', 4)}
+          ${halfCol(qfL, 11, 'L', 2)}
+          ${halfCol(sfL, 12, 'L', 1)}
+        </div>
+        <div class="bk-center">
+          <svg class="bk-taca" viewBox="0 0 120 150" aria-hidden="true"><use href="#taca"/></svg>
+          <p class="bk-tlabel">UEFA<br>CHAMPIONS<br>LEAGUE</p>
+        </div>
+        <div class="bk-side right">
+          ${halfCol(sfR, 12, 'R', 1)}
+          ${halfCol(qfR, 11, 'R', 2)}
+          ${halfCol(r16R, 10, 'R', 4)}
+        </div>
       </div>
-      <div class="bk-center">
-        <svg class="bk-taca" viewBox="0 0 120 150" aria-hidden="true"><use href="#taca"/></svg>
-        <p class="bk-tlabel">UEFA<br>CHAMPIONS<br>LEAGUE</p>
-      </div>
-      <div class="bk-side right">
-        ${halfCol(sfR, 12, 'R', 1)}
-        ${halfCol(qfR, 11, 'R', 2)}
-        ${halfCol(r16R, 10, 'R', 4)}
-      </div>
+      ${poCol(poR, 'R')}
     </div>
     <div class="bk-final">
       <h4>Final</h4>
@@ -768,7 +770,7 @@ function renderChave() {
         ${champ ? nodeTeam(champ, champCrest, 'champ') : '<div class="bn empty champ"><div class="bn-ring"><span class="bn-q">🏆</span></div><span class="bn-n">Campeão</span></div>'}
       </div>
     </div>
-    <p class="bk-note">Mata-mata em ida e volta (a final é jogo único). Placar ao lado do time = agregado. Confrontos entram após o sorteio oficial.</p>
+    <p class="bk-note">Playoffs nas laterais (9º–24º). Oitavas em diante no centro. Ida e volta; final em jogo único. Confrontos entram após o sorteio.</p>
   </div>`;
 }
 function render() {
