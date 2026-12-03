@@ -143,7 +143,7 @@ async function fetchScorers() {
   let list = null;
   try { const r = await fetch('artilharia.json?' + Date.now()); if (r.ok) { const j = await r.json(); list = Array.isArray(j) ? j : j.scorers; } } catch {}
   if (!list && state.token) {
-    try { const r = await fetch(API.replace('/matches?', '/scorers?limit=30&'), { headers: { 'X-Auth-Token': state.token } }); if (r.ok) list = (await r.json()).scorers; } catch {}
+    try { const r = await fetch(API.replace('/matches?', '/scorers?limit=50&'), { headers: { 'X-Auth-Token': state.token } }); if (r.ok) list = (await r.json()).scorers; } catch {}
   }
   if (!list?.length) return false;
   state.scorers = list.map(x => ({ name: x.player?.name || '', team: x.team?.shortName || x.team?.name || '', crest: x.team?.crest || '',
@@ -191,7 +191,18 @@ function points(pick, g) {
   if (pick[0] === g.hs && pick[1] === g.as) return 3;
   return sign(pick[0], pick[1]) === sign(g.hs, g.as) ? 1 : 0;
 }
-const total = picks => games().reduce((s, g) => s + (points(picks[g.id], g) || 0), 0);
+/* ---------- jogador marca: +2 pts se o jogador escolhido fizer gol; até 2 escolhas por rodada ---------- */
+const SC_PTS = 2, SC_MAX = 2;
+const scKey = g => 'J' + g.id;                       // guardado junto dos palpites: ['Nome', gols na artilharia na hora da escolha, 'Time']
+const scUsed = r => games().filter(g => g.round === r && myPicks()[scKey(g)]).length;
+function scState(pk, g) {                            // 'hit' | 'miss' | 'wait'
+  if (!pk || !g.done) return null;
+  const cur = state.scorers.find(x => x.name === pk[0] && x.team === pk[2]);
+  if (cur && cur.goals > pk[1]) return 'hit';
+  return Date.now() > g.when + 4 * 36e5 ? 'miss' : 'wait';   // dá tempo da artilharia atualizar antes de dar como errado
+}
+const scPts = (picks, g) => scState(picks[scKey(g)], g) === 'hit' ? SC_PTS : 0;
+const total = picks => games().reduce((s, g) => s + (points(picks[g.id], g) || 0) + scPts(picks, g), 0);
 function stats(picks) {
   let ex = 0, win = 0, miss = 0;
   games().forEach(g => { const p = points(picks[g.id], g); if (p === 3) ex++; else if (p === 1) win++; else if (p === 0) miss++; });
@@ -250,7 +261,23 @@ function card(g, i = 0) {
   return `<article class="game ${g.done ? 'done' : locked ? 'live' : ''} ${g.done && pts === 3 ? 'hit3' : ''}" style="--i:${Math.min(i, 14)}">
     <div class="meta"><span class="l"><b class="hr">${hr}</b>${st}</span><span class="ven">${esc(g.venue || '')}</span></div>
     <div class="row"><div class="tm ${hw}">${crest(g.hb)}<span>${esc(g.home)}</span></div>${mid}<div class="tm away ${aw}">${crest(g.ab)}<span>${esc(g.away)}</span></div></div>
-    <div class="foot">${foot}</div>${groupPicks(g)}</article>`;
+    ${scorerBox(g)}<div class="foot">${foot}</div>${groupPicks(g)}</article>`;
+}
+function scorerBox(g) {
+  const pk = myPicks()[scKey(g)], locked = Date.now() >= g.when;
+  if (locked) {
+    if (!pk) return '';
+    const st = scState(pk, g);
+    return `<div class="scbox">⭐ Jogador marca: <b>${esc(pk[0])}</b> ${st === 'hit' ? `<span class="pts p3">⚽ +${SC_PTS} pts</span>` : st === 'miss' ? '<span class="pts p0">não marcou</span>' : '<span class="vd vw">⏳ Aguardando</span>'}</div>`;
+  }
+  const cand = state.scorers.filter(x => x.team === g.home || x.team === g.away);
+  if (!cand.length) return '';
+  const used = scUsed(g.round), full = !pk && used >= SC_MAX, off = !state.me || full;
+  return `<div class="scbox"><label>⭐ Jogador marca <small>+${SC_PTS} pts · ${used}/${SC_MAX} nesta rodada</small></label>
+    <select data-sc="${g.id}" ${off ? 'disabled' : ''} aria-label="Jogador que vai marcar">
+      <option value="">${!state.me ? 'Entre no bolão para escolher' : full ? 'Você já usou as 2 escolhas da rodada' : '— escolher jogador —'}</option>
+      ${cand.map(x => `<option value="${state.scorers.indexOf(x)}" ${pk && pk[0] === x.name && pk[2] === x.team ? 'selected' : ''}>${esc(x.name)} (${esc(x.team)}) · ${x.goals} gols</option>`).join('')}
+    </select></div>`;
 }
 
 function renderJogos() {
@@ -621,6 +648,16 @@ document.addEventListener('click', async e => {
     catch (err) { t.textContent = 'Erro ao salvar'; state.cloudErr = cloudMsg(err); }
     return setTimeout(render, 800);
   }
+});
+document.addEventListener('change', async e => {
+  const el = e.target; if (el.dataset?.sc === undefined) return;
+  const g = games().find(x => x.id === el.dataset.sc);
+  if (!g || !state.me || Date.now() >= g.when) return render();
+  const x = el.value === '' ? null : state.scorers[+el.value], val = x ? [x.name, x.goals, x.team] : null;
+  if (val && !myPicks()[scKey(g)] && scUsed(g.round) >= SC_MAX) { toast('Você já usou as 2 escolhas desta rodada', true); return render(); }
+  try { await cloud.save(state.me.id, { [scKey(g)]: val }); if (mine()) mine().picks[scKey(g)] = val; toast(val ? 'Jogador salvo ✓' : 'Escolha removida ✓'); }
+  catch (err) { toast('⚠ ' + cloudMsg(err), true); }
+  render();
 });
 document.addEventListener('change', e => { if (e.target.id === 'rsel') { const d = Math.sign(+e.target.value - state.round); state.round = +e.target.value; play(String(d)); render(); } });
 
