@@ -1,0 +1,33 @@
+name: Atualizar Champions League
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  atualizar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Baixar jogos, classificação e artilharia
+        env:
+          TOKEN: ${{ secrets.FOOTBALL_DATA_TOKEN }}
+        run: |
+          B=https://api.football-data.org/v4/competitions/CL
+          curl -sf -H "X-Auth-Token: $TOKEN" "$B/matches?season=2026" -o jogos.json
+          sleep 7
+          curl -sf -H "X-Auth-Token: $TOKEN" "$B/standings?season=2026" -o classificacao.json
+          sleep 7
+          curl -sf -H "X-Auth-Token: $TOKEN" "$B/scorers?season=2026&limit=30" -o artilharia.json
+
+      - name: Salvar se mudou
+        run: |
+          git config user.name "robo-champions"
+          git config user.email "robo@users.noreply.github.com"
+          git add jogos.json classificacao.json artilharia.json
+          git diff --staged --quiet || (git commit -m "Atualiza dados da Champions" && git push)
