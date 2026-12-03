@@ -15,6 +15,7 @@ const FB_CFG = {
   messagingSenderId: "952031258796",
   appId: "1:952031258796:web:6e2e200696054afe13d709"
 };
+const FB_COL = 'players_ucl';  // Champions separado do Brasileirão (coleção 'players')
 
 
 const $ = s => document.querySelector(s);
@@ -51,13 +52,13 @@ function realCloud() {
   };
   return {
     async listen(cb, err) { const { f, db } = await load();
-      f.onSnapshot(f.collection(db, 'players'), s => cb(s.docs.map(d => ({ id: d.id, ...d.data() }))), err); },
-    async get(id) { const { f, db } = await load(); const s = await f.getDoc(f.doc(db, 'players', id)); return s.exists() ? s.data() : null; },
-    async create(id, data) { const { f, db } = await load(); await f.setDoc(f.doc(db, 'players', id), data); },
-    async save(id, picks) { const { f, db } = await load(); await f.setDoc(f.doc(db, 'players', id), { picks }, { merge: true }); },
-    async meta(id, data) { const { f, db } = await load(); await f.setDoc(f.doc(db, 'players', id), data, { merge: true }); },
-    async joinGroup(id, code, name) { const { f, db } = await load(); await f.setDoc(f.doc(db, 'players', id), { groups: { [code]: name } }, { merge: true }); },
-    async leaveGroup(id, code) { const { f, db } = await load(); await f.updateDoc(f.doc(db, 'players', id), { ['groups.' + code]: f.deleteField() }); }
+      f.onSnapshot(f.collection(db, FB_COL), s => cb(s.docs.map(d => ({ id: d.id, ...d.data() }))), err); },
+    async get(id) { const { f, db } = await load(); const s = await f.getDoc(f.doc(db, FB_COL, id)); return s.exists() ? s.data() : null; },
+    async create(id, data) { const { f, db } = await load(); await f.setDoc(f.doc(db, FB_COL, id), data); },
+    async save(id, picks) { const { f, db } = await load(); await f.setDoc(f.doc(db, FB_COL, id), { picks }, { merge: true }); },
+    async meta(id, data) { const { f, db } = await load(); await f.setDoc(f.doc(db, FB_COL, id), data, { merge: true }); },
+    async joinGroup(id, code, name) { const { f, db } = await load(); await f.setDoc(f.doc(db, FB_COL, id), { groups: { [code]: name } }, { merge: true }); },
+    async leaveGroup(id, code) { const { f, db } = await load(); await f.updateDoc(f.doc(db, FB_COL, id), { ['groups.' + code]: f.deleteField() }); }
   };
 }
 const cloud = globalThis.__cloud || realCloud();
