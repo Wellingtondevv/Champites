@@ -6,7 +6,7 @@
 <title>Champites</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230a1038'/%3E%3Ctext x='32' y='47' font-size='40' text-anchor='middle' fill='white'%3E%F0%9F%8F%86%3C/text%3E%3C/svg%3E">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=7">
+<link rel="stylesheet" href="style.css?v=8">
 <script>
   // aplica o tema antes de renderizar (evita piscar)
   try {
@@ -40,7 +40,6 @@
     <svg class="itaca" viewBox="0 0 120 150" aria-hidden="true"><use href="#taca"/></svg>
     <h2 class="ititle">CHAMPIONS<em>LEAGUE</em></h2>
     <p class="itag">Dê seu palpite · 2026/27</p>
-    <button class="isom" id="isom" type="button">🔊 Tocar hino</button>
   </div>
 </div>
 <script>
@@ -52,33 +51,7 @@
   try { sessionStorage.setItem('ucl.intro', '1'); } catch (e) {}
   function end() { root.classList.remove('intro-on'); box.remove(); }
   box.addEventListener('click', function () { box.classList.add('out'); setTimeout(end, 260); });
-  var tm = setTimeout(end, 3000);   // garantia: nunca trava o site
-  /* hino: se existir um arquivo hino.mp3 na pasta, toca ele; senão toca uma fanfarra original (sintetizada, sem arquivo) */
-  function fanfare() {
-    var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
-    var c = new AC(); if (c.resume) c.resume();
-    var t0 = c.currentTime + .05, master = c.createGain(), lp = c.createBiquadFilter();
-    master.gain.value = .45; master.connect(c.destination); lp.type = 'lowpass'; lp.frequency.value = 2400; lp.connect(master);
-    function note(f, t, d, v) { [0, 7, -7].forEach(function (dt) {
-      var o = c.createOscillator(), g = c.createGain(); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = dt;
-      g.gain.setValueAtTime(0, t0 + t); g.gain.linearRampToValueAtTime(v, t0 + t + .07); g.gain.setValueAtTime(v, t0 + t + d - .2); g.gain.exponentialRampToValueAtTime(.0001, t0 + t + d);
-      o.connect(g); g.connect(lp); o.start(t0 + t); o.stop(t0 + t + d + .05); }); }
-    function drum(t) { var o = c.createOscillator(), g = c.createGain();
-      o.frequency.setValueAtTime(120, t0 + t); o.frequency.exponentialRampToValueAtTime(40, t0 + t + .3);
-      g.gain.setValueAtTime(.9, t0 + t); g.gain.exponentialRampToValueAtTime(.001, t0 + t + .5);
-      o.connect(g); g.connect(master); o.start(t0 + t); o.stop(t0 + t + .55); }
-    [[0, 1.1, [146.8, 220, 293.7]], [1.1, .7, [196, 293.7, 392]], [1.8, .7, [220, 329.6, 440]], [2.5, 2.6, [146.8, 220, 293.7, 370, 440, 587.3]]]
-      .forEach(function (x) { x[2].forEach(function (f) { note(f, x[0], x[1], .06); }); });
-    [[0, .5, 587.3], [.55, .5, 740], [1.1, .65, 784], [1.8, .65, 880], [2.5, 2.6, 1174.7]].forEach(function (x) { note(x[2], x[0], x[1], .05); });
-    [0, .5, 1.1, 1.8, 2.2, 2.35, 2.5].forEach(drum);
-  }
-  var sb = document.getElementById('isom');
-  if (sb) sb.addEventListener('click', function (e) {
-    e.stopPropagation(); clearTimeout(tm); box.classList.add('long'); sb.disabled = true; sb.textContent = '🔊 Tocando…';
-    var a = new Audio('hino.mp3'); a.volume = .85;
-    var p = a.play(); if (p && p.catch) p.catch(fanfare);
-    tm = setTimeout(end, 5700);
-  });
+  setTimeout(end, 2800);
 })();
 </script>
 <header class="top">
@@ -129,12 +102,12 @@
   <section id="v-grupos" hidden></section>
 </main>
 
-<footer>Acertou o placar: <b>3 pts</b> · Acertou vencedor ou empate: <b>1 pt</b> · 🔥 Jogo em destaque: <b>pontos x2</b> (2 por rodada) · Palpites fecham no apito inicial.<p class="ctt">Dúvidas ou sugestões? <a href="https://wa.me/5518997791322" target="_blank" rel="noopener">(18) 99779-1322</a></p><p class="ctt" style="opacity:.5;font-size:12px">versão 7</p></footer>
+<footer>Acertou o placar: <b>3 pts</b> · Acertou vencedor ou empate: <b>1 pt</b> · 🔥 Jogo em destaque: <b>pontos x2</b> (2 por rodada) · Palpites fecham no apito inicial.<p class="ctt">Dúvidas ou sugestões? <a href="https://wa.me/5518997791322" target="_blank" rel="noopener">(18) 99779-1322</a></p><p class="ctt" style="opacity:.5;font-size:12px">versão 8</p></footer>
 <div id="hmenu" class="hmenu" role="menu" hidden>
   <button data-view="jogos" role="menuitem">⚽ Jogos</button>
   <button data-view="class" role="menuitem">📊 Classificação</button>
   <button data-view="art" role="menuitem">🥇 Artilharia</button>
 </div>
-<script src="script.js?v=7"></script>
+<script src="script.js?v=8"></script>
 </body>
 </html>
