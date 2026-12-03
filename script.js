@@ -662,12 +662,106 @@ function tieCard(t, r, i) {
   return `<div class="tie ${t.w ? 'fin' : ''}" style="--i:${i}">${[['a', t.sa], ['b', t.sb]].map(([k, v]) =>
     `<div class="tt ${t.w === k ? 'w' : t.w ? 'l' : ''}">${badge(t[k + 'b'], 'mini')}<span>${esc(t[k])}</span><b>${t.n ? v : '–'}</b></div>`).join('')}<small>${lg}</small></div>`;
 }
+function nodeTeam(name, crest, cls = '', score) {
+  const empty = !name || name === TBD;
+  return `<div class="bn ${cls}${empty ? ' empty' : ''}" title="${esc(name || 'A definir')}">
+    <div class="bn-ring">${empty ? '<span class="bn-q">?</span>' : badge(crest, 'bn-img')}</div>
+    <span class="bn-n">${esc(empty ? 'A definir' : name)}</span>
+    ${score != null && score !== '' ? `<b class="bn-s">${score}</b>` : ''}
+  </div>`;
+}
+function matchNode(t, r, i, side) {
+  if (!t) return `<div class="bm empty" style="--i:${i}"><div class="bm-pair">${nodeTeam('', '')}${nodeTeam('', '')}</div></div>`;
+  if (t.tbd) {
+    const g = t.legs[0];
+    return `<div class="bm tbd" style="--i:${i}" data-side="${side}">
+      <div class="bm-pair">${nodeTeam(g.home, g.hb)}${nodeTeam(g.away, g.ab)}</div>
+      <small class="bm-meta">${need(r) === 2 ? 'Ida · ' : ''}${new Date(g.when).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}</small>
+    </div>`;
+  }
+  const wa = t.w === 'a', wb = t.w === 'b';
+  const lg = t.legs.map((g, k) => {
+    const ah = g.home === t.a, lab = need(r) === 1 ? '' : (k ? 'V' : 'I');
+    if (!g.done) return lab ? lab + ' ' + new Date(g.when).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : new Date(g.when).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+    return (lab ? lab + ' ' : '') + (ah ? g.hs : g.as) + '×' + (ah ? g.as : g.hs) + (g.ph != null ? ` (p ${ah ? g.ph : g.pa}×${ah ? g.pa : g.ph})` : '');
+  }).join(' · ');
+  return `<div class="bm ${t.w ? 'fin' : ''}" style="--i:${i}" data-side="${side}">
+    <div class="bm-pair">
+      ${nodeTeam(t.a, t.ab, wa ? 'win' : (t.w ? 'lose' : ''), t.n ? t.sa : null)}
+      ${nodeTeam(t.b, t.bb, wb ? 'win' : (t.w ? 'lose' : ''), t.n ? t.sb : null)}
+    </div>
+    <small class="bm-meta">${lg}</small>
+  </div>`;
+}
+function halfCol(list, r, side, slots) {
+  const filled = list.slice(0, slots);
+  while (filled.length < slots) filled.push(null);
+  return `<div class="bk-col" data-r="${r}" data-side="${side}">
+    <h4>${RN(r)}</h4>
+    <div class="bk-stack">${filled.map((t, i) => matchNode(t, r, i, side)).join('')}</div>
+  </div>`;
+}
 function renderChave() {
   const box = $('#v-chave');
   if (!games().length) { box.innerHTML = state.loading ? skel() : '<div class="empty">Carregando jogos…</div>'; return; }
-  const cols = [9, 10, 11, 12, 13].map(r => { const ts = ties(r);
-    return `<div class="bcol"><h4>${RN(r)}<small>${ts.length ? ts.filter(t => t.w).length + '/' + ts.length : ''}</small></h4>${r === 13 ? '<svg class="ftaca" viewBox="0 0 120 150" aria-hidden="true"><use href="#taca"/></svg>' : ''}${ts.length ? ts.map((t, i) => tieCard(t, r, i)).join('') : '<div class="tie tbd"><div class="tt"><span>Aguardando definição</span></div></div>'}</div>`; }).join('');
-  box.innerHTML = `<p class="bnote">Mata-mata em ida e volta (a final é jogo único): o número grande é o placar agregado. Arraste para o lado para ver todas as fases.</p><div class="bracket">${cols}</div>`;
+
+  const po = ties(9), r16 = ties(10), qf = ties(11), sf = ties(12), fin = ties(13);
+  const split = (arr) => {
+    const mid = Math.ceil(arr.length / 2);
+    return [arr.slice(0, mid), arr.slice(mid)];
+  };
+  const [r16L, r16R] = split(r16.length ? r16 : Array(8).fill(null));
+  const [qfL, qfR] = split(qf.length ? qf : Array(4).fill(null));
+  const [sfL, sfR] = split(sf.length ? sf : Array(2).fill(null));
+  while (r16L.length < 4) r16L.push(null); while (r16R.length < 4) r16R.push(null);
+  while (qfL.length < 2) qfL.push(null); while (qfR.length < 2) qfR.push(null);
+  while (sfL.length < 1) sfL.push(null); while (sfR.length < 1) sfR.push(null);
+
+  const finalTie = fin[0] || null;
+  let champ = null, champCrest = '';
+  if (finalTie && finalTie.w) {
+    champ = finalTie.w === 'a' ? finalTie.a : finalTie.b;
+    champCrest = finalTie.w === 'a' ? finalTie.ab : finalTie.bb;
+  }
+
+  const poHtml = po.length ? `<div class="bk-po">
+    <h3>Playoffs</h3>
+    <div class="bk-po-grid">${po.map((t, i) => matchNode(t, 9, i, 'po')).join('')}</div>
+  </div>` : '';
+
+  box.innerHTML = `
+  <div class="bk-poster">
+    <header class="bk-head">
+      <span class="bk-star" aria-hidden="true">★</span>
+      <h2>CHAVEAMENTO<br><em>Champions League 2026/27</em></h2>
+      <span class="bk-star" aria-hidden="true">★</span>
+    </header>
+    ${poHtml}
+    <div class="bk-tree">
+      <div class="bk-side left">
+        ${halfCol(r16L, 10, 'L', 4)}
+        ${halfCol(qfL, 11, 'L', 2)}
+        ${halfCol(sfL, 12, 'L', 1)}
+      </div>
+      <div class="bk-center">
+        <svg class="bk-taca" viewBox="0 0 120 150" aria-hidden="true"><use href="#taca"/></svg>
+        <p class="bk-tlabel">UEFA<br>CHAMPIONS<br>LEAGUE</p>
+      </div>
+      <div class="bk-side right">
+        ${halfCol(sfR, 12, 'R', 1)}
+        ${halfCol(qfR, 11, 'R', 2)}
+        ${halfCol(r16R, 10, 'R', 4)}
+      </div>
+    </div>
+    <div class="bk-final">
+      <h4>Final</h4>
+      ${finalTie ? matchNode(finalTie, 13, 0, 'F') : `<div class="bm empty"><div class="bm-pair">${nodeTeam('', '')}${nodeTeam('', '')}</div></div>`}
+      <div class="bk-champ ${champ ? 'on' : ''}">
+        ${champ ? nodeTeam(champ, champCrest, 'champ') : '<div class="bn empty champ"><div class="bn-ring"><span class="bn-q">🏆</span></div><span class="bn-n">Campeão</span></div>'}
+      </div>
+    </div>
+    <p class="bk-note">Mata-mata em ida e volta (a final é jogo único). O número ao lado do time é o placar agregado. Os confrontos são preenchidos conforme o sorteio oficial.</p>
+  </div>`;
 }
 function render() {
   setPts(); state.rx = rxIndex(); warmCrests(); askFav();
