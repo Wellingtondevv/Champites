@@ -1261,3 +1261,33 @@ span.rxb { cursor: default; } button.rxb:hover { transform: scale(1.12); }
   }
   .rk-bar { margin-top: 0; }
 }
+
+
+/* logo estrela Champions */
+.logo {
+  display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 12px;
+  background: rgba(255, 255, 255, .14); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .28);
+}
+.logo-star { width: 22px; height: 22px; fill: #fff; filter: drop-shadow(0 0 6px rgba(255,255,255,.35)); }
+.brand:hover .logo-star { animation: spin 1.2s linear infinite; }
+@media (max-width: 440px) {
+  .logo { width: 34px; height: 34px; border-radius: 10px; }
+  .logo-star { width: 18px; height: 18px; }
+}
+.brand b {
+  margin-left: 6px; padding: 1px 9px; border-radius: 99px; vertical-align: middle;
+  background: rgba(255, 255, 255, .18); font-size: .62em; letter-spacing: 1px;
+}
+
+.bk-format {
+  margin: 0 0 14px; text-align: center; color: #9ec2ff; font-size: 13px; line-height: 1.4;
+}
+.bk-format b { color: #fff; font-weight: 700; }
+.bk-po-head { text-align: center; margin-bottom: 10px; }
+.bk-po-head h3 {
+  margin: 0 0 4px; font: 800 16px/1.2 "Barlow Condensed", sans-serif;
+  letter-spacing: 1.5px; text-transform: uppercase; color: #f2c14e;
+}
+.bk-po-head p { margin: 0; color: #8aa8d8; font-size: 12px; }
+.bn.empty { justify-content: center; grid-template-columns: 32px; }
+.bn.empty.champ { grid-template-columns: 44px 1fr; }
