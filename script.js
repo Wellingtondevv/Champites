@@ -36,7 +36,8 @@ const state = {
   cloudErr: '', cloudOn: false,
   round: 0, who: '', team: store.get('team', ''), view: 'jogos', loading: false,
   grp: '',                            // grupo aberto na aba Grupos ('' = lista de todos)
-  rankMode: store.get('rankMode', 'geral')  // geral | rodada | cravadas | pct
+  rankMode: store.get('rankMode', 'geral'),  // geral | rodada | cravadas | pct
+  chaveMode: store.get('chaveMode', 'chave')  // chave | playoffs
 };
 const mine = () => state.players[state.me?.id];
 const myPicks = () => mine()?.picks || {};
@@ -706,6 +707,7 @@ function renderChave() {
   const box = $('#v-chave');
   if (!games().length) { box.innerHTML = state.loading ? skel() : '<div class="empty">Carregando jogos…</div>'; return; }
 
+  const mode = state.chaveMode || 'chave';
   const po = ties(9), r16 = ties(10), qf = ties(11), sf = ties(12), fin = ties(13);
   const split = (arr) => {
     const mid = Math.ceil(arr.length / 2);
@@ -718,10 +720,8 @@ function renderChave() {
   while (qfL.length < 2) qfL.push(null); while (qfR.length < 2) qfR.push(null);
   while (sfL.length < 1) sfL.push(null); while (sfR.length < 1) sfR.push(null);
 
-  // Playoffs: 8 confrontos nas laterais (4 + 4)
   const poSlots = po.length ? po.slice(0, 8) : [];
   while (poSlots.length < 8) poSlots.push(null);
-  const [poL, poR] = [poSlots.slice(0, 4), poSlots.slice(4, 8)];
 
   const finalTie = fin[0] || null;
   let champ = null, champCrest = '';
@@ -730,38 +730,43 @@ function renderChave() {
     champCrest = finalTie.w === 'a' ? finalTie.ab : finalTie.bb;
   }
 
-  const poCol = (list, side) => `<div class="bk-po-col" data-side="${side}">
-    <h4>Playoffs</h4>
-    <div class="bk-stack">${list.map((t, i) => matchNode(t, 9, i, 'po' + side)).join('')}</div>
+  const menu = `<div class="bk-nav">
+    <button type="button" class="bk-hm" data-bkmenu aria-haspopup="true" aria-expanded="false">
+      <span aria-hidden="true">☰</span>
+      <span class="bk-hm-l">${mode === 'playoffs' ? 'Playoffs' : 'Chaveamento'}</span>
+    </button>
+    <div id="bkmenu" class="hmenu bk-menu" role="menu" hidden>
+      <button type="button" role="menuitem" data-cmode="chave" class="${mode === 'chave' ? 'on' : ''}">🏆 Chaveamento<span class="bk-hm-sub">Oitavas → Final</span></button>
+      <button type="button" role="menuitem" data-cmode="playoffs" class="${mode === 'playoffs' ? 'on' : ''}">⚡ Playoffs<span class="bk-hm-sub">9º–24º · ida e volta</span></button>
+    </div>
   </div>`;
 
-  box.innerHTML = `
-  <div class="bk-poster">
-    <header class="bk-head">
-      <span class="bk-star" aria-hidden="true">★</span>
-      <h2>CHAVEAMENTO<br><em>UEFA Champions League 2026/27</em></h2>
-      <span class="bk-star" aria-hidden="true">★</span>
-    </header>
-    <p class="bk-format">1º ao 8º <b>direto às oitavas</b> · 9º ao 24º nos <b>playoffs</b> (lados) · 25º ao 36º eliminados</p>
-    <div class="bk-stage">
-      ${poCol(poL, 'L')}
-      <div class="bk-tree">
-        <div class="bk-side left">
-          ${halfCol(r16L, 10, 'L', 4)}
-          ${halfCol(qfL, 11, 'L', 2)}
-          ${halfCol(sfL, 12, 'L', 1)}
-        </div>
-        <div class="bk-center">
-          <svg class="bk-taca" viewBox="0 0 120 150" aria-hidden="true"><use href="#taca"/></svg>
-          <p class="bk-tlabel">UEFA<br>CHAMPIONS<br>LEAGUE</p>
-        </div>
-        <div class="bk-side right">
-          ${halfCol(sfR, 12, 'R', 1)}
-          ${halfCol(qfR, 11, 'R', 2)}
-          ${halfCol(r16R, 10, 'R', 4)}
-        </div>
+  let body;
+  if (mode === 'playoffs') {
+    body = `
+    <p class="bk-format">9º ao 24º da fase de liga · <b>ida e volta</b> · 8 vencedores avançam às oitavas</p>
+    <div class="bk-po-page">
+      <div class="bk-po-grid">${poSlots.map((t, i) => matchNode(t, 9, i, 'po')).join('')}</div>
+    </div>
+    <p class="bk-note">Os 8 melhores da liga já estão nas oitavas. Quem passar nos playoffs completa a chave de 16.</p>`;
+  } else {
+    body = `
+    <p class="bk-format">1º ao 8º <b>direto</b> · vencedores dos playoffs entram nas oitavas · 25º–36º eliminados</p>
+    <div class="bk-tree">
+      <div class="bk-side left">
+        ${halfCol(r16L, 10, 'L', 4)}
+        ${halfCol(qfL, 11, 'L', 2)}
+        ${halfCol(sfL, 12, 'L', 1)}
       </div>
-      ${poCol(poR, 'R')}
+      <div class="bk-center">
+        <svg class="bk-taca" viewBox="0 0 120 150" aria-hidden="true"><use href="#taca"/></svg>
+        <p class="bk-tlabel">UEFA<br>CHAMPIONS<br>LEAGUE</p>
+      </div>
+      <div class="bk-side right">
+        ${halfCol(sfR, 12, 'R', 1)}
+        ${halfCol(qfR, 11, 'R', 2)}
+        ${halfCol(r16R, 10, 'R', 4)}
+      </div>
     </div>
     <div class="bk-final">
       <h4>Final</h4>
@@ -770,7 +775,18 @@ function renderChave() {
         ${champ ? nodeTeam(champ, champCrest, 'champ') : '<div class="bn empty champ"><div class="bn-ring"><span class="bn-q">🏆</span></div><span class="bn-n">Campeão</span></div>'}
       </div>
     </div>
-    <p class="bk-note">Playoffs nas laterais (9º–24º). Oitavas em diante no centro. Ida e volta; final em jogo único. Confrontos entram após o sorteio.</p>
+    <p class="bk-note">Mata-mata em ida e volta (final em jogo único). Use o menu ☰ para ver os <b>Playoffs</b>.</p>`;
+  }
+
+  box.innerHTML = `
+  <div class="bk-poster">
+    <header class="bk-head">
+      <span class="bk-star" aria-hidden="true">★</span>
+      <h2>CHAVEAMENTO<br><em>UEFA Champions League 2026/27</em></h2>
+      <span class="bk-star" aria-hidden="true">★</span>
+    </header>
+    ${menu}
+    ${body}
   </div>`;
 }
 function render() {
@@ -859,6 +875,7 @@ document.addEventListener('click', async e => {
   if (!e.target.closest('#tpick')) $('#tpick')?.classList.remove('open');
   if (!e.target.closest('#hmenu,[data-hm]')) closeHm();
   if (!e.target.closest('#rmenu,[data-rmenu]')) { const m = $('#rmenu'); if (m && !m.hidden) { m.hidden = true; document.querySelectorAll('[data-rmenu]').forEach(b => b.setAttribute('aria-expanded', 'false')); } }
+  if (!e.target.closest('#bkmenu,[data-bkmenu]')) { const m = $('#bkmenu'); if (m && !m.hidden) { m.hidden = true; document.querySelectorAll('[data-bkmenu]').forEach(b => b.setAttribute('aria-expanded', 'false')); } }
   const t = e.target.closest('button'); if (!t) return;
   if (t.dataset.hm !== undefined) return toggleHm(t);
   if (t.closest('#hmenu')) closeHm();
@@ -872,6 +889,28 @@ document.addEventListener('click', async e => {
     try { await cloud.save(state.me.id, { [key]: val }); if (mine()) mine().picks[key] = val; navigator.vibrate?.(20); }
     catch (err) { toast('⚠ ' + cloudMsg(err), true); }
     return render();
+  }
+  if (t.dataset.cmode) {
+    state.chaveMode = t.dataset.cmode; store.set('chaveMode', state.chaveMode);
+    const m = $('#bkmenu'); if (m) { m.hidden = true; m.classList.remove('closing'); }
+    document.querySelectorAll('[data-bkmenu]').forEach(b => b.setAttribute('aria-expanded', 'false'));
+    return render();
+  }
+  if (t.dataset.bkmenu !== undefined) {
+    const m = $('#bkmenu'); if (!m) return;
+    const open = m.hidden;
+    if (open) {
+      m.hidden = false; m.classList.remove('closing');
+      const r = t.getBoundingClientRect();
+      m.style.top = Math.round(r.bottom + 8) + 'px';
+      m.style.left = Math.max(8, Math.min(r.left, innerWidth - (m.offsetWidth || 220) - 8)) + 'px';
+      t.setAttribute('aria-expanded', 'true');
+    } else {
+      t.setAttribute('aria-expanded', 'false');
+      m.classList.add('closing');
+      setTimeout(() => { m.hidden = true; m.classList.remove('closing'); }, 160);
+    }
+    return;
   }
   if (t.dataset.rmode) {
     state.rankMode = t.dataset.rmode; store.set('rankMode', state.rankMode);
