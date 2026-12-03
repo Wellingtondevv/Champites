@@ -1447,7 +1447,7 @@ span.rxb { cursor: default; } button.rxb:hover { transform: scale(1.12); }
 /* celular: barra inferior */
 @media (max-width: 820px) {
   .top { position: sticky; top: 0; z-index: 20; }
-  .tabs { left: 0; right: 0; bottom: 0; padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
+  .tabs { top: auto; height: auto; left: 0; right: 0; bottom: 0; padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
     background: color-mix(in srgb, var(--card) 90%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
     border-top: 1px solid var(--line); box-shadow: 0 -10px 30px -18px rgba(0, 0, 0, .6); }
   nav.tabs { display: block; }
