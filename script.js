@@ -305,8 +305,29 @@ function renderJogos() {
     <select id="rsel" aria-label="Escolher rodada">${Array.from({ length: ROUNDS }, (_, i) => i + 1).map(n =>
       `<option value="${n}" ${n === state.round ? 'selected' : ''}>${RN(n)}${n === currentRound() ? ' (atual)' : ''}</option>`).join('')}</select>
     <button class="nav" data-r="1" ${state.round >= ROUNDS ? 'disabled' : ''} aria-label="Próxima rodada">›</button></div>
-    ${featInfo(state.round)}${prog}${list.length ? body : '<div class="empty">Sem jogos nesta rodada.</div>'}`;
+    ${featInfo(state.round)}${prog}${list.length ? body : '<div class="empty">Sem jogos nesta rodada.</div>'}${state.me && list.some(g => Date.now() < g.when && !g.done) ? `<div class="saveall"><button class="btn" id="saveall">💾 Salvar todos os palpites</button><small id="sa-n"></small></div>` : ''}`;
+  updSaveAll();
 }
+/* salvar todos de uma vez: lê os campos da rodada aberta e grava tudo em uma única escrita */
+function collectPicks() {
+  const out = {}; let partial = 0;
+  document.querySelectorAll('#v-jogos .game').forEach(c => {
+    const hi = c.querySelector('[data-h]'), ai = c.querySelector('[data-a]'); if (!hi || !ai || hi.disabled) return;
+    const id = hi.dataset.h, g = games().find(x => x.id === id); if (!g || g.done || Date.now() >= g.when) return;
+    const h = hi.value, a = ai.value;
+    if (h === '' && a === '') return;
+    if (h === '' || a === '') { partial++; return; }
+    const pick = [Math.max(0, +h | 0), Math.max(0, +a | 0)], old = myPicks()[id];
+    if (!old || old[0] !== pick[0] || old[1] !== pick[1]) out[id] = pick;
+  });
+  return { out, partial };
+}
+function updSaveAll() {
+  const el = $('#sa-n'); if (!el) return;
+  const { out, partial } = collectPicks(), n = Object.keys(out).length;
+  el.textContent = n ? `${n} ${n === 1 ? 'palpite novo' : 'palpites novos'}` + (partial ? ` · ${partial} incompleto${partial > 1 ? 's' : ''}` : '') : (partial ? `${partial} incompleto${partial > 1 ? 's' : ''}` : 'tudo salvo');
+}
+document.addEventListener('input', e => { if (e.target.matches?.('[data-h],[data-a]')) updSaveAll(); });
 
 function teams() {
   const m = new Map();
@@ -395,21 +416,27 @@ function loginPanel() {
     <div class="acts"><button class="btn" id="login">Entrar</button></div>
     <p id="lerr" style="color:var(--bad);margin:8px 0 0"></p></div>`;
 }
-/* ---------- grupos ---------- */
+/* ---------- grupos (privados: só aparecem para quem tem a senha) ---------- */
 const GA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';   // sem letras/números que se confundem (0/O, 1/I)
-const newCode = () => Array.from({ length: 5 }, () => GA[Math.floor(Math.random() * GA.length)]).join('');
+const CODE_LEN = 8;                              // senha aleatória: 32^8 combinações
+const newCode = () => { const b = new Uint32Array(CODE_LEN); crypto.getRandomValues(b); return Array.from(b, n => GA[n % GA.length]).join(''); };
+const fmtCode = c => c.length === 8 ? c.slice(0, 4) + '-' + c.slice(4) : c;
+const cleanCode = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+const ghue = s => [...String(s)].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 360, 7);
 const inGroup = (p, code) => !!p.groups?.[code];
 const myGroups = () => Object.entries(mine()?.groups || {}).map(([code, name]) => ({ code, name }));
-function allGroups() {   // todos os grupos de todos os jogadores
+function allGroups() {   // todos os grupos de todos os jogadores (uso interno: achar nome pela senha)
   const m = {};
   Object.values(state.players).forEach(p => Object.entries(p.groups || {}).forEach(([code, name]) => { (m[code] ||= { code, name, list: [] }).list.push(p); }));
   return Object.values(m).map(g => { const rows = g.list.map(p => ({ ...p, pts: ptsOf(p), ...stats(p.picks) }))
       .sort((a, b) => b.pts - a.pts || b.ex - a.ex || a.name.localeCompare(b.name)); return { ...g, rows, pts: rows.reduce((s, r) => s + r.pts, 0) }; })
     .sort((a, b) => b.rows.length - a.rows.length || a.name.localeCompare(b.name, 'pt'));
 }
+// privacidade: só mostra os grupos dos quais a pessoa participa
+const visibleGroups = () => allGroups().filter(g => g.rows.some(r => r.id === state.me?.id));
 const groupName = code => { for (const p of Object.values(state.players)) if (p.groups?.[code]) return p.groups[code]; return ''; };
 const setGrp = c => { state.grp = c || ''; };
-const inviteText = c => `Entra no meu grupo "${groupName(c)}" no Champites! Código: ${c}\n${location.href.split('#')[0]}`;
+const inviteText = c => `Entra no meu grupo privado "${groupName(c)}" no Champites! 🏆\nSenha do grupo: ${fmtCode(c)}\n${location.href.split('#')[0]}`;
 const groupErr = e => { console.error('grupo:', e);
   return e?.code === 'permission-denied' ? 'O banco recusou salvar o grupo: as regras do Firestore não liberam o campo "groups". Abra Firestore > Regras e inclua "groups" nos campos permitidos do jogador.'
     : e?.code ? cloudMsg(e) + ' (' + e.code + ')' : (e?.message || String(e)); };
@@ -422,45 +449,56 @@ async function createGroup(name) {
   setGrp(code);
 }
 async function joinGroup(code) {
-  code = code.trim().toUpperCase(); if (!/^[A-Z0-9]{5}$/.test(code)) throw new Error('O código tem 5 letras/números.');
-  const name = groupName(code); if (!name) throw new Error('Não achei nenhum grupo com esse código.');
+  code = cleanCode(code); if (code.length < 5 || code.length > 8) throw new Error('A senha tem 8 letras/números (ex.: K7P2-X9MA).');
+  const name = groupName(code); if (!name) throw new Error('Senha incorreta ou grupo não encontrado.');
   if (mine()?.groups?.[code]) { setGrp(code); return; }
   if (myGroups().length >= 10) throw new Error('Você já está em 10 grupos.');
   await cloud.joinGroup(state.me.id, code, name);
   const p = mine(); if (p) (p.groups ||= {})[code] = name;
   setGrp(code);
 }
+const avStack = rows => `<span class="gav-stack">${rows.slice(0, 5).map((r, i) => `<span class="gav" title="${esc(r.name)}" style="--h:${ghue(r.id)};--z:${5 - i}">${esc((r.name || '?').trim().charAt(0).toUpperCase())}</span>`).join('')}${rows.length > 5 ? `<span class="gav more">+${rows.length - 5}</span>` : ''}</span>`;
+function podium(rows) {
+  if (rows.length < 2) return '';
+  const slot = (r, pos) => r ? `<div class="pd p${pos}"><span class="pd-av" style="--h:${ghue(r.id)}">${esc((r.name || '?').trim().charAt(0).toUpperCase())}</span><b class="pd-n">${esc(r.name)}</b><span class="pd-p">${r.pts} pts</span><div class="pd-b">${['🥇', '🥈', '🥉'][pos - 1]}</div></div>` : '<div class="pd none"></div>';
+  return `<div class="podium">${slot(rows[1], 2)}${slot(rows[0], 1)}${slot(rows[2], 3)}</div>`;
+}
 function groupForm() {
   if (!state.me) return `<div class="panel">Entre no bolão para criar ou entrar em grupos. <button class="btn" data-view="ranking" style="margin-left:8px">Entrar</button></div>`;
-  return `<div class="panel"><details class="gnew"${myGroups().length ? '' : ' open'}><summary>➕ Criar ou entrar em um grupo</summary>
-    <label for="gnm">Criar grupo novo (dê um nome)</label>
-    <div class="grow"><input type="text" id="gnm" maxlength="24" placeholder="Ex.: Família, Trabalho, Faculdade" autocomplete="off"><button class="btn" id="gcreate">Criar</button></div>
-    <label for="gcd" style="margin-top:10px">Tem um código? Entre em um grupo</label>
-    <div class="grow"><input type="text" id="gcd" maxlength="5" placeholder="Ex.: K7P2X" autocomplete="off" autocapitalize="characters"><button class="btn" id="gjoin">Entrar</button></div>
-    <p id="gerr" style="color:var(--bad);margin:8px 0 0"></p></details></div>`;
+  return `<div class="gactions">
+    <div class="gact"><div class="gact-ic">✨</div><h3>Criar grupo privado</h3><p>Damos uma senha aleatória. Só entra quem receber ela.</p>
+      <div class="grow"><input type="text" id="gnm" maxlength="24" placeholder="Ex.: Família, Trabalho, Faculdade" autocomplete="off"><button class="btn" id="gcreate">Criar</button></div></div>
+    <div class="gact"><div class="gact-ic">🔑</div><h3>Entrar com senha</h3><p>Peça a senha para quem criou o grupo ou para um membro.</p>
+      <div class="grow"><input type="text" id="gcd" maxlength="9" placeholder="K7P2-X9MA" autocomplete="off" autocapitalize="characters"><button class="btn" id="gjoin">Entrar</button></div></div>
+    <p id="gerr" class="gerr"></p></div>`;
 }
 function renderGrupos() {
-  const gs = allGroups(), sel = gs.find(g => g.code === state.grp), me = state.me?.id;
+  const gs = visibleGroups(), sel = gs.find(g => g.code === state.grp), me = state.me?.id;
   let body;
   if (sel) {
-    const mem = sel.rows.some(r => r.id === me), who = sel.rows.find(r => r.id === state.who);
-    body = `<div class="panel"><div class="ghead"><button class="btn ghost" data-grp="">← Todos os grupos</button>
-      <h2 class="gtitle">${esc(sel.name)}</h2></div>
-      <div class="ginfo"><span>Código: <b class="gcode">${esc(sel.code)}</b> · ${sel.rows.length} ${sel.rows.length === 1 ? 'membro' : 'membros'}</span>
-      <span class="acts" style="margin:0"><button class="btn ghost" data-gcopy="${esc(sel.code)}">Copiar convite</button>
-      <a class="btn" href="https://wa.me/?text=${encodeURIComponent(inviteText(sel.code))}" target="_blank" rel="noopener">WhatsApp</a>
-      ${state.me ? (mem ? `<button class="btn ghost" data-gleave="${esc(sel.code)}">Sair do grupo</button>` : `<button class="btn" data-gjoin="${esc(sel.code)}">Entrar no grupo</button>`) : ''}</span></div>
+    const who = sel.rows.find(r => r.id === state.who), pos = sel.rows.findIndex(r => r.id === me) + 1;
+    body = `<div class="gdet" style="--h:${ghue(sel.code)}"><div class="gbanner"><span class="gwm" aria-hidden="true">${esc(sel.name.charAt(0).toUpperCase())}</span>
+      <button class="btn ghost gback" data-grp="">← Meus grupos</button>
+      <span class="gpriv">🔒 Grupo privado</span>
+      <h2 class="gtitle">${esc(sel.name)}</h2>
+      <p class="gsub">${avStack(sel.rows)} ${sel.rows.length} ${sel.rows.length === 1 ? 'membro' : 'membros'}${pos ? ` · você está em ${pos}º` : ''}</p></div>
+      <div class="gpass"><div><small>Senha do grupo</small><button class="gcode-btn" data-gcopycode="${esc(sel.code)}" title="Toque para copiar">${esc(fmtCode(sel.code))} <span>⧉</span></button></div>
+        <span class="acts" style="margin:0"><button class="btn ghost" data-gcopy="${esc(sel.code)}">Copiar convite</button>
+        <a class="btn" href="https://wa.me/?text=${encodeURIComponent(inviteText(sel.code))}" target="_blank" rel="noopener">WhatsApp</a>
+        <button class="btn ghost" data-gleave="${esc(sel.code)}">Sair</button></span></div>
+      ${podium(sel.rows)}
       <div style="overflow-x:auto"><table><thead><tr><th>#</th><th>Nome</th><th class="n">Cravadas</th><th class="n">Vencedor</th><th class="n">Erros</th><th class="n">Pts</th></tr></thead><tbody>
       ${sel.rows.map((r, i) => `<tr class="${r.id === me ? 'me' : ''} ${rz(i, sel.rows.length, sel.rows[0]?.pts)}"><td class="rkp">${['🥇', '🥈', '🥉'][i] || i + 1}</td><td><span class="tn">${teamBadge(r)}<span class="rn"><button class="lnk" data-who="${esc(r.id)}" title="Ver palpites">${esc(r.name)}</button>${teamOf(r) ? `<small class="rt">${esc(teamOf(r))}</small>` : ''}</span></span></td><td class="n">${r.ex}</td><td class="n">${r.win}</td><td class="n">${r.miss}</td><td class="n big">${r.pts}</td></tr>`).join('')}
       </tbody></table></div></div>
       ${rzLegend(sel.rows.length, sel.rows[0]?.pts)}<p style="color:var(--mute);font-size:14px">Toque no nome de alguém para ver os palpites. Os palpites dos outros só aparecem depois que o jogo termina.</p>${who ? picksPanel(who) : ''}`;
   } else {
-    body = gs.length ? `<div class="ggrid">${gs.map((g, i) => { const mem = g.rows.some(r => r.id === me), top = g.rows[0];
-      return `<article class="gcard ${mem ? 'mem' : ''}" style="--i:${Math.min(i, 12)}"><div class="gc-top"><h3>${esc(g.name)}</h3>${mem ? '<span class="gbadge">Você está</span>' : ''}</div>
-        <p class="gc-sub">${g.rows.length} ${g.rows.length === 1 ? 'membro' : 'membros'} · código <b>${esc(g.code)}</b></p>
+    body = gs.length ? `<div class="ggrid">${gs.map((g, i) => { const top = g.rows[0], pos = g.rows.findIndex(r => r.id === me) + 1;
+      return `<article class="gcard" style="--i:${Math.min(i, 12)};--h:${ghue(g.code)}"><div class="gc-hd"><span class="gwm" aria-hidden="true">${esc(g.name.charAt(0).toUpperCase())}</span>
+        <span class="gpriv">🔒 Privado</span><h3>${esc(g.name)}</h3></div>
+        <div class="gc-bd"><div class="gc-row">${avStack(g.rows)}<span class="gc-sub">${g.rows.length} ${g.rows.length === 1 ? 'membro' : 'membros'}</span>${pos ? `<span class="gbadge">Você: ${pos}º</span>` : ''}</div>
         <p class="gc-lead">${top && top.pts ? `👑 ${esc(top.name)} lidera com ${top.pts} pts` : 'Ninguém pontuou ainda'}</p>
-        <div class="acts" style="margin-top:10px"><button class="btn" data-grp="${esc(g.code)}">Ver grupo</button>${state.me && !mem ? `<button class="btn ghost" data-gjoin="${esc(g.code)}">Entrar</button>` : ''}</div></article>`; }).join('')}</div>`
-      : `<div class="empty">${state.cloudOn ? 'Ainda não existe nenhum grupo. Crie o primeiro!' : 'Conectando ao banco…'}</div>`;
+        <div class="acts" style="margin-top:12px"><button class="btn" data-grp="${esc(g.code)}">Abrir grupo</button><button class="btn ghost" data-gcopy="${esc(g.code)}">Convidar</button></div></div></article>`; }).join('')}</div>`
+      : `<div class="gempty"><div class="gempty-ic">🔒</div><h3>Você ainda não está em nenhum grupo</h3><p>${state.cloudOn ? 'Crie um grupo privado e compartilhe a senha com os amigos, ou entre com a senha que alguém te passou.' : 'Conectando ao banco…'}</p></div>`;
   }
   $('#v-grupos').innerHTML = cloudBanner() + (sel ? '' : groupForm()) + body;
 }
@@ -964,7 +1002,8 @@ document.addEventListener('click', async e => {
   if (t.dataset.view) return show(t.dataset.view);
   if (t.dataset.grp !== undefined) { setGrp(t.dataset.grp); state.who = ''; return render(); }
   if (t.dataset.gjoin) { t.disabled = true; try { await joinGroup(t.dataset.gjoin); toast('Você entrou no grupo ✓'); } catch (e2) { toast('⚠ ' + groupErr(e2), true); } return render(); }
-  if (t.dataset.gcopy) { try { await navigator.clipboard.writeText(inviteText(t.dataset.gcopy)); toast('Convite copiado ✓'); } catch { toast('Não consegui copiar. Código: ' + t.dataset.gcopy, true); } return; }
+  if (t.dataset.gcopycode) { try { await navigator.clipboard.writeText(fmtCode(t.dataset.gcopycode)); toast('Senha copiada ✓'); } catch { toast('Senha: ' + fmtCode(t.dataset.gcopycode), true); } return; }
+  if (t.dataset.gcopy) { try { await navigator.clipboard.writeText(inviteText(t.dataset.gcopy)); toast('Convite copiado ✓'); } catch { toast('Não consegui copiar. Senha: ' + fmtCode(t.dataset.gcopy), true); } return; }
   if (t.dataset.gleave) { const c = t.dataset.gleave;
     if (!confirm(`Sair do grupo "${groupName(c)}"?`)) return;
     try { await cloud.leaveGroup(state.me.id, c); if (mine()?.groups) delete mine().groups[c]; setGrp(''); toast('Você saiu do grupo'); }
@@ -988,6 +1027,16 @@ document.addEventListener('click', async e => {
     }
     catch (err) { $('#lerr').textContent = err.code ? cloudMsg(err) : err.message; t.disabled = false; }
     return;
+  }
+  if (t.id === 'saveall') {
+    if (!state.me) return show('ranking');
+    const { out, partial } = collectPicks(), n = Object.keys(out).length;
+    if (!n) { toast(partial ? 'Preencha os dois lados do placar para salvar' : 'Nenhum palpite novo para salvar', true); return; }
+    t.disabled = true; t.textContent = 'Salvando…';
+    try { await cloud.save(state.me.id, out); const p = mine(); if (p) Object.assign(p.picks, out); navigator.vibrate?.(30);
+      toast(`${n} ${n === 1 ? 'palpite salvo' : 'palpites salvos'} ✓` + (partial ? ` (${partial} incompleto${partial > 1 ? 's' : ''} ficou de fora)` : '')); }
+    catch (err) { state.cloudErr = cloudMsg(err); toast('⚠ ' + cloudMsg(err), true); }
+    return render();
   }
   if (t.dataset.save) {
     if (!state.me) return show('ranking');
