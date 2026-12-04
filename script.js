@@ -31,7 +31,7 @@ const state = {
   tbl: store.get('tbl', null),        // classificação oficial (classificacao.json)
   me: store.get('me', null),          // {id, name}
   scorers: store.get('scorers', []),  // artilharia (artilharia.json)
-  pendingTeam: '', squads: store.get('squads', {}),
+  pendingTeam: '', draft: {}, squads: store.get('squads', {}),
   players: {},                        // {id: {id, name, picks:{jogo:[h,a]}}}
   cloudErr: '', cloudOn: false,
   round: 0, who: '', team: store.get('team', ''), view: 'jogos', loading: false,
@@ -264,12 +264,12 @@ function rxRow(g, p) {
       : `<button class="rxb ${on ? 'on' : ''}" data-rx="${g.id}|${p.id}|${x}" aria-label="Reagir ${x}">${x}${n ? ' ' + n : ''}</button>`; }).join('');
   return b ? `<div class="rxrow">${b}</div>` : '';
 }
-function groupPicks(g) {   // palpites dos outros só aparecem depois que o jogo termina
+function groupPicks(g, forceOpen) {   // palpites dos outros só aparecem depois que o jogo termina
   const all = Object.values(state.players).filter(p => p.picks[g.id]);
   if (!all.length) return '';
   if (!g.done) return `<p class="amigos lock">🔒 ${all.length} ${all.length === 1 ? 'palpite' : 'palpites'} — os palpites dos outros aparecem quando o jogo terminar.</p>`;
   all.sort((a, b) => (b.id === state.me?.id) - (a.id === state.me?.id));
-  return `<details class="amigos" data-g="${g.id}" ${state.openG?.has(g.id) ? 'open' : ''}><summary>Palpites da galera (${all.length})</summary><ul>${all.map(p => {
+  return `<details class="amigos" data-g="${g.id}" ${forceOpen || state.openG?.has(g.id) ? 'open' : ''}><summary>Palpites da galera (${all.length})</summary><ul>${all.map(p => {
     const pt = points(p.picks[g.id], g), sr = scResult(g, p.picks), sv = p.picks[scKey(g)];
     const tag = sv && isFeat(g) ? `<span class="sc-tag ${sr || ''}">⚽ ${esc(scName(sv))}${scTeam(sv) ? ' · ' + esc(scTeam(sv)) : ''}${sr === 'hit' ? ' ✓ +' + SC_BONUS : sr === 'miss' ? ' ✗' : ''}</span>` : '';
     return `<li><span class="tn">${teamBadge(p)}${esc(p.name)}${p.id === state.me?.id ? ' (você)' : ''}</span><b>${esc(p.picks[g.id][0])} × ${esc(p.picks[g.id][1])}</b>${pt === null ? '<span></span>' : `<span class="pts p${pt}">+${pt * mult(g) + scPts(g, p.picks)}</span>`}${tag}${rxRow(g, p)}</li>`; }).join('')}</ul></details>`;
@@ -303,11 +303,10 @@ function tblRows() {
   if (tblMemo.k !== k) tblMemo = { k, rows: state.tbl?.length ? state.tbl : computeTable() };
   return tblMemo.rows;
 }
-function crowd(g) {   // % da galera em casa / empate / fora (só depois do apito inicial)
-  const all = Object.values(state.players).map(p => ({ id: p.id, pk: p.picks[g.id] })).filter(x => Array.isArray(x.pk));
+function crowd(g) {   // % da galera em casa / empate / fora — aparece a qualquer hora, sem dizer quem votou
+  const all = Object.values(state.players).map(p => ({ pk: p.picks[g.id] })).filter(x => Array.isArray(x.pk));
   if (!all.length) return `<p class="ci-note">Ninguém palpitou neste jogo ainda.</p>`;
-  if (Date.now() < g.when) return `<p class="ci-note">🔒 ${all.length} ${all.length === 1 ? 'palpite' : 'palpites'} · as porcentagens aparecem quando o jogo começar.</p>`;
-  const n = all.length, c = { h: 0, d: 0, a: 0 }, sc = {};
+  const n = all.length, c = { h: 0, d: 0, a: 0 }, sc = {}, locked = Date.now() >= g.when;
   all.forEach(x => { const sg = sign(x.pk[0], x.pk[1]); c[sg > 0 ? 'h' : sg < 0 ? 'a' : 'd']++; const k = x.pk[0] + ' × ' + x.pk[1]; sc[k] = (sc[k] || 0) + 1; });
   const ph = Math.round(c.h / n * 100), pa = Math.round(c.a / n * 100), pd = Math.max(0, 100 - ph - pa);
   const mineSg = myPicks()[g.id] ? sign(myPicks()[g.id][0], myPicks()[g.id][1]) : null, mk = mineSg == null ? '' : mineSg > 0 ? 'h' : mineSg < 0 ? 'a' : 'd';
@@ -316,7 +315,18 @@ function crowd(g) {   // % da galera em casa / empate / fora (só depois do apit
   const seg = (k, p, lbl) => `<div class="cs ${k} ${mk === k ? 'mine' : ''} ${real === k ? 'real' : ''}"><b>${p}%</b><span>${esc(lbl)}${real === k ? ' ✓' : ''}</span></div>`;
   return `<div class="cbar" aria-hidden="true"><i class="h" style="width:${ph}%"></i><i class="d" style="width:${pd}%"></i><i class="a" style="width:${pa}%"></i></div>
     <div class="cleg">${seg('h', ph, g.home)}${seg('d', pd, 'Empate')}${seg('a', pa, g.away)}</div>
-    <p class="ci-note">${n} ${n === 1 ? 'palpite' : 'palpites'} · placar mais votado: <b>${esc(top[0])}</b> (${top[1]} ${top[1] === 1 ? 'voto' : 'votos'})${mk ? ' · seu palpite está destacado' : ''}</p>`;
+    <p class="ci-note">${n} ${n === 1 ? 'palpite' : 'palpites'}${locked ? ` · placar mais votado: <b>${esc(top[0])}</b> (${top[1]} ${top[1] === 1 ? 'voto' : 'votos'})` : ' · só as porcentagens aparecem antes do jogo'}${mk ? ' · seu palpite está destacado' : ''}</p>`;
+}
+function scCrowd(g) {   // artilheiro mais votado (anônimo)
+  if (!isFeat(g)) return '';
+  const m = new Map(); let n = 0;
+  Object.values(state.players).forEach(p => { const v = p.picks[scKey(g)]; if (!v) return; n++;
+    const k = nz(scName(v)) + '|' + scTeam(v), e = m.get(k) || { name: scName(v), team: scTeam(v), c: 0 }; e.c++; m.set(k, e); });
+  if (!n) return `<h5 class="ci-title">⚽ Artilheiro mais votado</h5><p class="ci-note">Ninguém escolheu jogador ainda.</p>`;
+  const rows = [...m.values()].sort((a, b) => b.c - a.c || a.name.localeCompare(b.name, 'pt')).slice(0, 5), res = g.done && Array.isArray(g.goals);
+  return `<h5 class="ci-title">⚽ Artilheiro mais votado</h5><ul class="scc">${rows.map(x => { const pc = Math.round(x.c / n * 100), cu = x.team === g.home ? g.hb : x.team === g.away ? g.ab : '', hit = res && g.goals.some(w => scMatch(x.name, w));
+    return `<li class="${hit ? 'hit' : ''}" style="--w:${pc / 100}"><span class="tn">${cu ? badge(cu, 'mini') : ''}${esc(x.name)}${hit ? ' ✓' : ''}</span><b>${pc}%</b><i></i></li>`; }).join('')}</ul>
+    <p class="ci-note">${n} ${n === 1 ? 'escolha' : 'escolhas'} de artilheiro · quem escolheu quem só aparece quando o jogo terminar</p>`;
 }
 function matchInfo(g) {
   if (g.home === TBD && g.away === TBD) return '';
@@ -333,15 +343,15 @@ function matchInfo(g) {
     <h5 class="ci-title">Em quem a galera apostou</h5>${crowd(g)}</div></details>`;
 }
 function card(g, i = 0) {
-  const locked = Date.now() >= g.when, p = myPicks()[g.id], pts = points(p, g), sb = scPts(g, myPicks()), pv = pts == null ? (sb || null) : pts * mult(g) + sb;
+  const locked = Date.now() >= g.when, p = myPicks()[g.id], dv = state.draft[g.id], pts = points(p, g), sb = scPts(g, myPicks()), pv = pts == null ? (sb || null) : pts * mult(g) + sb;
   const dec = g.done && g.hs !== g.as, hw = dec ? (g.hs > g.as ? 'w' : 'l') : '', aw = dec ? (g.hs > g.as ? 'l' : 'w') : '';
   const hr = new Date(g.when).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
   const st = g.done ? '<span class="st">Encerrado</span>' : locked ? '<span class="st live"><i class="dot"></i>Em andamento</span>' : '';
   const mid = g.done ? `<div class="score real">${g.hs} <small>×</small> ${g.as}</div>`
     : `<div class="score">
-        <input type="number" inputmode="numeric" min="0" max="30" data-h="${g.id}" value="${p ? p[0] : ''}" ${locked ? 'disabled' : ''} aria-label="Gols ${esc(g.home)}">
+        <input type="number" inputmode="numeric" min="0" max="30" data-h="${g.id}" value="${dv ? dv[0] : p ? p[0] : ''}" ${locked ? 'disabled' : ''} aria-label="Gols ${esc(g.home)}">
         <span>×</span>
-        <input type="number" inputmode="numeric" min="0" max="30" data-a="${g.id}" value="${p ? p[1] : ''}" ${locked ? 'disabled' : ''} aria-label="Gols ${esc(g.away)}">
+        <input type="number" inputmode="numeric" min="0" max="30" data-a="${g.id}" value="${dv ? dv[1] : p ? p[1] : ''}" ${locked ? 'disabled' : ''} aria-label="Gols ${esc(g.away)}">
       </div>`;
   let foot;
   if (g.done) foot = `<span>Seu palpite: ${p ? p[0] + ' × ' + p[1] : '—'}</span><span class="pts p${pts ?? 0}">${p || sb ? (pts === 3 ? '🎯 ' : '') + '+' + pv + ' pt' + (pv === 1 ? '' : 's') : 'sem palpite'}</span>`;
@@ -349,19 +359,19 @@ function card(g, i = 0) {
   else foot = `<span>${p ? 'Palpite salvo' : 'Sem palpite'} · <em class="cd" data-when="${g.when}">${left(g.when)}</em></span><button class="btn ${p ? 'ghost' : ''}" data-save="${g.id}">${p ? 'Atualizar' : 'Salvar palpite'}</button>`;
   return `<article class="game ${g.done ? 'done' : locked ? 'live' : ''} ${g.done && pts === 3 ? 'hit3' : ''} ${isFeat(g) ? 'feat' : ''}" style="--i:${Math.min(i, 14)}">${isFeat(g) ? `<div class="featb">🔥 Jogo em destaque · pontos x${FEAT_X}</div>` : ''}
     <div class="meta"><span class="l"><b class="hr">${hr}</b>${st}</span><span class="ven">${esc(g.venue || '')}</span></div>
-    <div class="row"><div class="tm ${hw}">${crest(g.hb)}<span>${esc(g.home)}</span></div>${mid}<div class="tm away ${aw}">${crest(g.ab)}<span>${esc(g.away)}</span></div></div>
-    ${scBlock(g)}<div class="foot">${foot}</div>${matchInfo(g)}${groupPicks(g)}</article>`;
+    <div class="row"><div class="tm ${hw}" data-gd="${g.id}">${crest(g.hb)}<span>${esc(g.home)}</span></div>${mid}<div class="tm away ${aw}" data-gd="${g.id}">${crest(g.ab)}<span>${esc(g.away)}</span></div></div>
+    ${scBlock(g)}<div class="foot">${foot}</div>${g.home === TBD && g.away === TBD ? '' : `<button class="gdbtn" data-gd="${g.id}"><span>📊 Detalhes do jogo · palpites da galera</span><i>›</i></button>`}</article>`;
 }
 
 function scBlock(g) {
-  if (!isFeat(g) || !state.me) return '';
+  if (!isFeat(g)) return '';
   const v = myPicks()[scKey(g)], locked = Date.now() >= g.when || g.done, res = scResult(g, myPicks());
-  if (!v && locked) return `<div class="scpick off" data-gid="${g.id}"><div class="sc-h"><span>⚽ Cravada no artilheiro</span><b>+${SC_BONUS}</b></div><p class="sc-none">Você não escolheu um jogador neste jogo.</p></div>`;
+  if (!v && locked && state.me) return `<div class="scpick off" data-gid="${g.id}"><div class="sc-h"><span>⚽ Cravada no artilheiro</span><b>+${SC_BONUS}</b></div><p class="sc-none">Você não escolheu um jogador neste jogo.</p></div>`;
   const nm = scName(v), tm = scTeam(v), cu = tm === g.home ? g.hb : tm === g.away ? g.ab : '';
   const body = v ? `<span class="sc-pl">${cu ? badge(cu, 'mini') : '<i class="sc-ball">⚽</i>'}<span class="sc-n"><b>${esc(nm)}</b><small>${esc(tm)}</small></span></span>` : `<span class="sc-empty">Quem vai balançar a rede?</span>`;
   const st = res === 'hit' ? `<em class="sc-st hit">🎯 Cravou o artilheiro · +${SC_BONUS} pts</em>` : res === 'miss' ? `<em class="sc-st miss">✗ Não marcou</em>` : (g.done && v) ? `<em class="sc-st">⏳ Conferindo os gols…</em>` : '';
   return `<div class="scpick ${res || ''} ${v ? 'has' : ''}" data-gid="${g.id}"><div class="sc-h"><span>⚽ Cravada no artilheiro</span><b>+${SC_BONUS} pts</b></div>
-    <div class="sc-b">${body}${locked ? '' : `<button class="sc-btn" data-sc="${g.id}">${v ? 'Trocar' : 'Escolher jogador'}</button>`}</div>${st}</div>`;
+    <div class="sc-b">${body}${locked ? '' : `<button class="sc-btn" data-sc="${g.id}">${!state.me ? 'Entrar para escolher' : v ? 'Trocar' : 'Escolher jogador'}</button>`}</div>${st}</div>`;
 }
 /* seletor de jogador (bottom sheet no celular) */
 function squadOf(team) {
@@ -403,6 +413,38 @@ async function saveSc(val) {
   catch (err) { toast('⚠ ' + cloudMsg(err), true); }
   const el = document.querySelector(`#v-jogos .scpick[data-gid="${g.id}"]`); if (el) el.outerHTML = scBlock(g); else render();   // atualiza só o bloco (não apaga placares digitados)
 }
+/* ---------- janela de detalhes do jogo ---------- */
+function gdForma(g) {
+  if (g.home === TBD && g.away === TBD) return '<p class="ci-note">Times ainda não definidos.</p>';
+  const rows = tblRows(), side = (name, cu) => {
+    if (name === TBD) return `<div class="ci-t"><b>${TBD}</b></div>`;
+    const r = rows.find(x => x.name === name);
+    return `<div class="ci-t"><b class="tn">${badge(cu, 'mini')}${esc(name)}</b>
+      <div class="ci-f">${formDots(name) || '<small>sem jogos ainda</small>'}</div>
+      <div class="ci-p">${r ? `<span class="ci-pos">${r.pos}º</span><small>${r.pts} pts · ${r.j} J · SG ${r.sg > 0 ? '+' : ''}${r.sg}</small>` : '<small>fora da tabela</small>'}</div></div>`;
+  };
+  return `<div class="ci-cols">${side(g.home, g.hb)}${side(g.away, g.ab)}</div><p class="ci-h">Últimos 5 jogos e posição na tabela</p>`;
+}
+function gdHtml(g) {
+  const tab = state.gdTab || 'galera', hr = new Date(g.when).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  const mid = g.done ? `<div class="gd-sc">${g.hs}<small>×</small>${g.as}</div><small>Encerrado</small>` : `<div class="gd-sc t">${hr}</div><small>${esc(fmt(g.when))}</small>`;
+  const head = `<div class="gd-head"><div class="gd-t">${crest(g.hb)}<b>${esc(g.home)}</b></div><div class="gd-mid">${mid}</div><div class="gd-t">${crest(g.ab)}<b>${esc(g.away)}</b></div></div>`;
+  const tabs = `<div class="sc-tabs" role="tablist">${[['galera', '👥 Palpites da galera'], ['forma', '📈 Forma e posição']].map(([k, l]) => `<button role="tab" class="sc-tab ${k === tab ? 'on' : ''}" data-gdtab="${k}"><span>${l}</span></button>`).join('')}</div>`;
+  const body = tab === 'forma' ? gdForma(g)
+    : `<h5 class="ci-title" style="margin-top:4px">Em quem a galera apostou</h5>${crowd(g)}${scCrowd(g)}<h5 class="ci-title">Quem votou em quem</h5>${groupPicks(g, true) || '<p class="ci-note">Sem palpites neste jogo.</p>'}`;
+  return `${head}${tabs}<div class="gd-body">${body}</div>`;
+}
+function fillGd() {
+  const g = games().find(x => x.id === state.gd), box = $('#gdbody'); if (!g || !box) return;
+  const sc = box.scrollTop; box.innerHTML = gdHtml(g); box.scrollTop = sc;
+}
+function openGd(gid) {
+  state.gd = gid; state.gdTab = 'galera';
+  let d = $('#gddlg'); if (!d) { d = document.createElement('div'); d.id = 'gddlg'; d.className = 'modal'; document.body.appendChild(d); }
+  d.innerHTML = `<div class="sheet gdsheet" role="dialog" aria-modal="true" aria-label="Detalhes do jogo"><div class="sh-top"><h3>Detalhes do jogo</h3><button class="x" data-gdclose aria-label="Fechar">✕</button></div><div class="sh-body" id="gdbody"></div></div>`;
+  d.hidden = false; document.body.classList.add('noscroll'); fillGd();
+}
+function closeGd() { const d = $('#gddlg'); if (d) d.hidden = true; state.gd = ''; document.body.classList.remove('noscroll'); }
 function featInfo(r) {
   const f = games().filter(g => g.round === r && isFeat(g)); if (!f.length) return '';
   return `<div class="featinfo">🔥 <b>${f.length === 1 ? 'Jogo em destaque' : f.length + ' jogos em destaque'}</b> nesta rodada: pontos em dobro (placar exato = ${3 * FEAT_X} pts, vencedor ou empate = ${FEAT_X} pts). Escolha também <b>1 jogador</b>: se ele marcar, <b>+${SC_BONUS} pts</b> extras. ${f.map(g => `<span>${esc(g.home)} × ${esc(g.away)}</span>`).join('')}</div>`;
@@ -422,16 +464,18 @@ function renderJogos() {
     <select id="rsel" aria-label="Escolher rodada">${Array.from({ length: ROUNDS }, (_, i) => i + 1).map(n =>
       `<option value="${n}" ${n === state.round ? 'selected' : ''}>${RN(n)}${n === currentRound() ? ' (atual)' : ''}</option>`).join('')}</select>
     <button class="nav" data-r="1" ${state.round >= ROUNDS ? 'disabled' : ''} aria-label="Próxima rodada">›</button></div>
-    ${featInfo(state.round)}${prog}${list.length ? body : '<div class="empty">Sem jogos nesta rodada.</div>'}${state.me && list.some(g => Date.now() < g.when && !g.done) ? `<div class="saveall"><button class="btn" id="saveall">💾 Salvar todos os palpites</button><small id="sa-n"></small></div>` : ''}`;
+    ${featInfo(state.round)}${prog}${list.length ? body : '<div class="empty">Sem jogos nesta rodada.</div>'}${state.me && (list.some(g => Date.now() < g.when && !g.done) || Object.keys(state.draft).length) ? `<div class="saveall"><button class="btn" id="saveall">💾 Salvar todos os palpites</button><small id="sa-n"></small></div>` : ''}`;
   updSaveAll();
 }
 /* salvar todos de uma vez: lê os campos da rodada aberta e grava tudo em uma única escrita */
-function collectPicks() {
+function collectPicks() {   // junta tudo que a pessoa digitou, em qualquer dia e em qualquer rodada
   const out = {}; let partial = 0;
-  document.querySelectorAll('#v-jogos .game').forEach(c => {
+  document.querySelectorAll('#v-jogos .game').forEach(c => {   // garante que o que está na tela entrou no rascunho
     const hi = c.querySelector('[data-h]'), ai = c.querySelector('[data-a]'); if (!hi || !ai || hi.disabled) return;
-    const id = hi.dataset.h, g = games().find(x => x.id === id); if (!g || g.done || Date.now() >= g.when) return;
-    const h = hi.value, a = ai.value;
+    if (hi.value !== '' || ai.value !== '' || state.draft[hi.dataset.h]) state.draft[hi.dataset.h] = [hi.value, ai.value];
+  });
+  Object.entries(state.draft).forEach(([id, [h, a]]) => {
+    const g = games().find(x => x.id === id); if (!g || g.done || Date.now() >= g.when) { delete state.draft[id]; return; }
     if (h === '' && a === '') return;
     if (h === '' || a === '') { partial++; return; }
     const pick = [Math.max(0, +h | 0), Math.max(0, +a | 0)], old = myPicks()[id];
@@ -444,7 +488,9 @@ function updSaveAll() {
   const { out, partial } = collectPicks(), n = Object.keys(out).length;
   el.textContent = n ? `${n} ${n === 1 ? 'palpite novo' : 'palpites novos'}` + (partial ? ` · ${partial} incompleto${partial > 1 ? 's' : ''}` : '') : (partial ? `${partial} incompleto${partial > 1 ? 's' : ''}` : 'tudo salvo');
 }
-document.addEventListener('input', e => { if (e.target.matches?.('[data-h],[data-a]')) updSaveAll(); });
+document.addEventListener('input', e => {
+  const t = e.target, id = t.dataset?.h || t.dataset?.a;
+  if (id) { const d = (state.draft[id] ||= ['', '']); d[t.dataset.h ? 0 : 1] = t.value; updSaveAll(); } if (e.target.matches?.('[data-h],[data-a]')) updSaveAll(); });
 
 function teams() {
   const m = new Map();
@@ -974,6 +1020,7 @@ function render() {
   else if (state.view === 'art') renderArt();
   else if (state.view === 'grupos') renderGrupos();
   else renderRanking();
+  if (state.gd && $('#gddlg') && !$('#gddlg').hidden) fillGd();
 }
 function renderSafe() { // não apaga o que a pessoa está digitando
   if (document.activeElement?.matches?.('input,textarea,select')) { setPts(); return; }
@@ -1058,7 +1105,10 @@ document.addEventListener('click', async e => {
   if (!e.target.closest('#hmenu,[data-hm]')) closeHm();
   if (!e.target.closest('#rmenu,[data-rmenu]')) { const m = $('#rmenu'); if (m && !m.hidden) { m.hidden = true; document.querySelectorAll('[data-rmenu]').forEach(b => b.setAttribute('aria-expanded', 'false')); } }
   if (!e.target.closest('#bkmenu,[data-bkmenu]')) { const m = $('#bkmenu'); if (m && !m.hidden) { m.hidden = true; document.querySelectorAll('[data-bkmenu]').forEach(b => b.setAttribute('aria-expanded', 'false')); } }
+  const gdEl = e.target.closest('[data-gd]'); if (gdEl && !e.target.closest('input,select')) return openGd(gdEl.dataset.gd);
   const t = e.target.closest('button'); if (!t) return;
+  if (t.dataset.gdclose !== undefined) return closeGd();
+  if (t.dataset.gdtab) { state.gdTab = t.dataset.gdtab; return fillGd(); }
   if (t.dataset.hm !== undefined) return toggleHm(t);
   if (t.closest('#hmenu')) closeHm();
   if (t.dataset.tmenu !== undefined) { const o = $('#tpick').classList.toggle('open'); t.setAttribute('aria-expanded', o); return; }
@@ -1155,7 +1205,7 @@ document.addEventListener('click', async e => {
     const { out, partial } = collectPicks(), n = Object.keys(out).length;
     if (!n) { toast(partial ? 'Preencha os dois lados do placar para salvar' : 'Nenhum palpite novo para salvar', true); return; }
     t.disabled = true; t.textContent = 'Salvando…';
-    try { await cloud.save(state.me.id, out); const p = mine(); if (p) Object.assign(p.picks, out); navigator.vibrate?.(30);
+    try { await cloud.save(state.me.id, out); const p = mine(); if (p) Object.assign(p.picks, out); Object.keys(out).forEach(k => delete state.draft[k]); navigator.vibrate?.(30);
       toast(`${n} ${n === 1 ? 'palpite salvo' : 'palpites salvos'} ✓` + (partial ? ` (${partial} incompleto${partial > 1 ? 's' : ''} ficou de fora)` : '')); }
     catch (err) { state.cloudErr = cloudMsg(err); toast('⚠ ' + cloudMsg(err), true); }
     return render();
@@ -1169,7 +1219,7 @@ document.addEventListener('click', async e => {
     if (g && Date.now() >= g.when) return render();
     const pick = [Math.max(0, +h | 0), Math.max(0, +a | 0)];
     t.disabled = true; t.textContent = 'Salvando…';
-    try { await cloud.save(state.me.id, { [id]: pick }); if (mine()) mine().picks[id] = pick; t.textContent = 'Salvo ✓'; c.classList.add('flash'); t.classList.add('pop'); navigator.vibrate?.(30); }
+    try { await cloud.save(state.me.id, { [id]: pick }); delete state.draft[id]; if (mine()) mine().picks[id] = pick; t.textContent = 'Salvo ✓'; c.classList.add('flash'); t.classList.add('pop'); navigator.vibrate?.(30); }
     catch (err) { t.textContent = 'Erro ao salvar'; state.cloudErr = cloudMsg(err); }
     return setTimeout(render, 800);
   }
@@ -1196,9 +1246,9 @@ icon();
 document.addEventListener('toggle', e => { const d = e.target; if (d.dataset?.g) (state.openG ||= new Set())[d.open ? 'add' : 'delete'](d.dataset.g);
   if (d.dataset?.i) (state.openI ||= new Set())[d.open ? 'add' : 'delete'](d.dataset.i); }, true);
 $('.brand').onclick = () => show('jogos');
-document.addEventListener('click', e => { if (e.target.id === 'favdlg') closeFav(); if (e.target.id === 'scdlg') closeSc(); });
+document.addEventListener('click', e => { if (e.target.id === 'favdlg') closeFav(); if (e.target.id === 'scdlg') closeSc(); if (e.target.id === 'gddlg') closeGd(); });
 document.addEventListener('input', e => { if (e.target.id === 'scq') { state.sc.q = e.target.value; $('#sclist').innerHTML = scList(); } });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeHm(); closeFav(); closeSc(); $('#tpick')?.classList.remove('open'); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeHm(); closeFav(); closeSc(); closeGd(); $('#tpick')?.classList.remove('open'); } });
 let sx = 0, sy = 0;
 document.addEventListener('touchstart', e => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
 document.addEventListener('touchend', e => {
