@@ -25,13 +25,14 @@ const store = {
   set(k, v) { try { localStorage.setItem('ucl26.' + k, JSON.stringify(v)); } catch {} }
 };
 
+const GHUES_DEFAULT = () => [4, 28, 46, 140, 168, 195, 215, 258, 290, 330][Math.floor(Math.random() * 10)];
 const state = {
   all: store.get('games', { ts: 0, g: [] }),
   token: store.get('token', ''),
   tbl: store.get('tbl', null),        // classificação oficial (classificacao.json)
   me: store.get('me', null),          // {id, name}
   scorers: store.get('scorers', []),  // artilharia (artilharia.json)
-  pendingTeam: '', draft: {}, squads: store.get('squads', {}),
+  pendingTeam: '', gcol: GHUES_DEFAULT(), draft: {}, squads: store.get('squads', {}),
   players: {},                        // {id: {id, name, picks:{jogo:[h,a]}}}
   cloudErr: '', cloudOn: false,
   round: 0, who: '', team: store.get('team', ''), view: 'jogos', loading: false,
@@ -428,10 +429,10 @@ function gdForma(g) {
 }
 function gdHtml(g) {
   const tab = state.gdTab || 'galera', hr = new Date(g.when).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-  const dia = new Date(g.when).toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' }), dia1 = dia[0].toUpperCase() + dia.slice(1);
-  const mid = g.done ? `<div class="gd-sc">${g.hs}<small>×</small>${g.as}</div>` : `<div class="gd-vs">×</div>`;
-  const when = `<div class="gd-when"><span>📅 ${esc(dia1)}</span><span>🕒 ${hr}</span>${g.done ? '<span class="end">Encerrado</span>' : Date.now() >= g.when ? '<span class="live"><i class="dot"></i>Em andamento</span>' : ''}</div>`;
-  const head = `<div class="gd-head"><div class="gd-vs-row"><div class="gd-t">${crest(g.hb)}<b>${esc(g.home)}</b></div>${mid}<div class="gd-t">${crest(g.ab)}<b>${esc(g.away)}</b></div></div>${when}</div>`;
+  const dia = new Date(g.when).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' }).replace('.', ''), dia1 = dia[0].toUpperCase() + dia.slice(1);
+  const st = g.done ? '<span class="gd-pill end">Encerrado</span>' : Date.now() >= g.when ? '<span class="gd-pill live"><i class="dot"></i>Ao vivo</span>' : '';
+  const mid = `<div class="gd-mid2" style="display:grid;justify-items:center;gap:3px;text-align:center">${g.done ? `<div class="gd-sc">${g.hs}<small>×</small>${g.as}</div><span class="gd-d">${esc(dia1)} · ${hr}</span>` : `<span class="gd-d">${esc(dia1)}</span><div class="gd-hr">${hr}</div><span class="gd-x">×</span>`}${st}</div>`;
+  const head = `<div class="gd-head"><div class="gd-vs-row" style="display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px"><div class="gd-t">${crest(g.hb)}<b>${esc(g.home)}</b></div>${mid}<div class="gd-t">${crest(g.ab)}<b>${esc(g.away)}</b></div></div></div>`;
   const tabs = `<div class="sc-tabs" role="tablist">${[['galera', '👥 Palpites da galera'], ['forma', '📈 Forma e posição']].map(([k, l]) => `<button role="tab" class="sc-tab ${k === tab ? 'on' : ''}" data-gdtab="${k}"><span>${l}</span></button>`).join('')}</div>`;
   const body = tab === 'forma' ? gdForma(g)
     : `<h5 class="ci-title" style="margin-top:4px">Em quem a galera apostou</h5>${crowd(g)}${scCrowd(g)}<h5 class="ci-title">Quem votou em quem</h5>${groupPicks(g, true) || '<p class="ci-note">Sem palpites neste jogo.</p>'}`;
@@ -589,34 +590,39 @@ const newCode = () => { const b = new Uint32Array(CODE_LEN); crypto.getRandomVal
 const fmtCode = c => c.length === 8 ? c.slice(0, 4) + '-' + c.slice(4) : c;
 const cleanCode = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 const ghue = s => [...String(s)].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 360, 7);
+const GHUES = [4, 28, 46, 140, 168, 195, 215, 258, 290, 330];
+const gParse = v => { const m = /^(.*)§(\d{1,3})$/.exec(String(v || '')); return m ? { name: m[1], hue: +m[2] % 360 } : { name: String(v || ''), hue: null }; };
+const gHue = g => g.hue ?? ghue(g.code);
 const inGroup = (p, code) => !!p.groups?.[code];
 const myGroups = () => Object.entries(mine()?.groups || {}).map(([code, name]) => ({ code, name }));
 function allGroups() {   // todos os grupos de todos os jogadores (uso interno: achar nome pela senha)
   const m = {};
-  Object.values(state.players).forEach(p => Object.entries(p.groups || {}).forEach(([code, name]) => { (m[code] ||= { code, name, list: [] }).list.push(p); }));
+  Object.values(state.players).forEach(p => Object.entries(p.groups || {}).forEach(([code, name]) => { const q = gParse(name); (m[code] ||= { code, name: q.name, raw: name, hue: q.hue, list: [] }).list.push(p); }));
   return Object.values(m).map(g => { const rows = g.list.map(p => ({ ...p, pts: ptsOf(p), ...stats(p.picks) }))
       .sort((a, b) => b.pts - a.pts || b.ex - a.ex || a.name.localeCompare(b.name)); return { ...g, rows, pts: rows.reduce((s, r) => s + r.pts, 0) }; })
     .sort((a, b) => b.rows.length - a.rows.length || a.name.localeCompare(b.name, 'pt'));
 }
 // privacidade: só mostra os grupos dos quais a pessoa participa
 const visibleGroups = () => allGroups().filter(g => g.rows.some(r => r.id === state.me?.id));
-const groupName = code => { for (const p of Object.values(state.players)) if (p.groups?.[code]) return p.groups[code]; return ''; };
-const setGrp = c => { state.grp = c || ''; };
+const groupRaw = code => { for (const p of Object.values(state.players)) if (p.groups?.[code]) return p.groups[code]; return ''; };
+const groupName = code => gParse(groupRaw(code)).name;
+const setGrp = c => { if (c && c !== state.grp) state.gfx = c; state.grp = c || ''; };
 const inviteText = c => `Entra no meu grupo privado "${groupName(c)}" no Champites! 🏆\nSenha do grupo: ${fmtCode(c)}\n${location.href.split('#')[0]}`;
 const groupErr = e => { console.error('grupo:', e);
   return e?.code === 'permission-denied' ? 'O banco recusou salvar o grupo: as regras do Firestore não liberam o campo "groups". Abra Firestore > Regras e inclua "groups" nos campos permitidos do jogador.'
     : e?.code ? cloudMsg(e) + ' (' + e.code + ')' : (e?.message || String(e)); };
-async function createGroup(name) {
+async function createGroup(name, hue) {
   name = name.trim().slice(0, 24); if (!name) throw new Error('Dê um nome para o grupo.');
   if (myGroups().length >= 10) throw new Error('Você já está em 10 grupos.');
   let code, n = 0; do { code = newCode(); } while (groupName(code) && ++n < 20);
-  await cloud.joinGroup(state.me.id, code, name);
-  const p = mine(); if (p) (p.groups ||= {})[code] = name;
-  setGrp(code);
+  const raw = name + '§' + (hue ?? state.gcol ?? 215);
+  await cloud.joinGroup(state.me.id, code, raw);
+  const p = mine(); if (p) (p.groups ||= {})[code] = raw;
+  state.gfxNew = true; setGrp(code); state.gfx = code;
 }
 async function joinGroup(code) {
   code = cleanCode(code); if (code.length < 5 || code.length > 8) throw new Error('A senha tem 8 letras/números (ex.: K7P2-X9MA).');
-  const name = groupName(code); if (!name) throw new Error('Senha incorreta ou grupo não encontrado.');
+  const name = groupRaw(code); if (!name) throw new Error('Senha incorreta ou grupo não encontrado.');
   if (mine()?.groups?.[code]) { setGrp(code); return; }
   if (myGroups().length >= 10) throw new Error('Você já está em 10 grupos.');
   await cloud.joinGroup(state.me.id, code, name);
@@ -632,18 +638,21 @@ function podium(rows) {
 function groupForm() {
   if (!state.me) return `<div class="panel">Entre no bolão para criar ou entrar em grupos. <button class="btn" data-view="ranking" style="margin-left:8px">Entrar</button></div>`;
   return `<div class="gactions">
-    <div class="gact"><div class="gact-ic">✨</div><h3>Criar grupo privado</h3><p>Damos uma senha aleatória. Só entra quem receber ela.</p>
-      <div class="grow"><input type="text" id="gnm" maxlength="24" placeholder="Ex.: Família, Trabalho, Faculdade" autocomplete="off"><button class="btn" id="gcreate">Criar</button></div></div>
+    <div class="gact"><div class="gact-ic glock-ic">🔒</div><h3>Criar grupo privado</h3><p>Damos uma senha aleatória. Só entra quem receber ela.</p>
+      <div class="grow"><input type="text" id="gnm" maxlength="24" placeholder="Ex.: Família, Trabalho, Faculdade" autocomplete="off"><button class="btn" id="gcreate">Criar</button></div>
+      <div class="gcol" role="radiogroup" aria-label="Cor do grupo"><small>Cor do grupo</small><span>${GHUES.map(h => `<button type="button" class="gsw ${h === state.gcol ? 'on' : ''}" role="radio" aria-checked="${h === state.gcol}" aria-label="Cor ${h}" data-gcol="${h}" style="--h:${h}"></button>`).join('')}</span></div></div>
     <div class="gact"><div class="gact-ic">🔑</div><h3>Entrar com senha</h3><p>Peça a senha para quem criou o grupo ou para um membro.</p>
       <div class="grow"><input type="text" id="gcd" maxlength="9" placeholder="K7P2-X9MA" autocomplete="off" autocapitalize="characters"><button class="btn" id="gjoin">Entrar</button></div></div>
     <p id="gerr" class="gerr"></p></div>`;
 }
 function renderGrupos() {
   const gs = visibleGroups(), sel = gs.find(g => g.code === state.grp), me = state.me?.id;
+  const fx = sel && state.gfx === sel.code ? (state.gfxNew ? 'new' : 'open') : ''; if (fx || !sel) { state.gfx = ''; state.gfxNew = false; }
   let body;
   if (sel) {
     const who = sel.rows.find(r => r.id === state.who), pos = sel.rows.findIndex(r => r.id === me) + 1;
-    body = `<div class="gdet" style="--h:${ghue(sel.code)}"><div class="gbanner"><span class="gwm" aria-hidden="true">${esc(sel.name.charAt(0).toUpperCase())}</span>
+    body = `<div class="gdet ${fx ? 'fx-' + fx : ''}" style="--h:${gHue(sel)}"><div class="gbanner"><span class="gwm" aria-hidden="true">${esc(sel.name.charAt(0).toUpperCase())}</span>
+      <span class="glock" aria-hidden="true">🔒</span>${fx === 'new' ? `<span class="gburst" aria-hidden="true">${Array.from({ length: 16 }, (_, i) => `<i style="--a:${i * 22.5}deg;--d:${70 + (i % 3) * 26}px;--c:${i % 2 ? 'var(--hc)' : '#fff'}"></i>`).join('')}</span>` : ''}
       <button class="btn ghost gback" data-grp="">← Meus grupos</button>
       <span class="gpriv">🔒 Grupo privado</span>
       <h2 class="gtitle">${esc(sel.name)}</h2>
@@ -659,7 +668,7 @@ function renderGrupos() {
       ${rzLegend(sel.rows.length, sel.rows[0]?.pts)}<p style="color:var(--mute);font-size:14px">Toque no nome de alguém para ver os palpites. Os palpites dos outros só aparecem depois que o jogo termina.</p>${who ? picksPanel(who) : ''}`;
   } else {
     body = gs.length ? `<div class="ggrid">${gs.map((g, i) => { const top = g.rows[0], pos = g.rows.findIndex(r => r.id === me) + 1;
-      return `<article class="gcard" style="--i:${Math.min(i, 12)};--h:${ghue(g.code)}"><div class="gc-hd"><span class="gwm" aria-hidden="true">${esc(g.name.charAt(0).toUpperCase())}</span>
+      return `<article class="gcard" style="--i:${Math.min(i, 12)};--h:${gHue(g)}"><div class="gc-hd"><span class="gwm" aria-hidden="true">${esc(g.name.charAt(0).toUpperCase())}</span>
         <span class="gpriv">🔒 Privado</span><h3>${esc(g.name)}</h3></div>
         <div class="gc-bd"><div class="gc-row">${avStack(g.rows)}<span class="gc-sub">${g.rows.length} ${g.rows.length === 1 ? 'membro' : 'membros'}</span>${pos ? `<span class="gbadge">Você: ${pos}º</span>` : ''}</div>
         <p class="gc-lead">${top && top.pts ? `👑 ${esc(top.name)} lidera com ${top.pts} pts` : 'Ninguém pontuou ainda'}</p>
@@ -709,7 +718,8 @@ function renderRanking() {
     ['geral', 'Geral', 'Temporada inteira'],
     ['rodada', 'Rodada', RN(r)],
     ['cravadas', 'Cravadas', 'Placares exatos'],
-    ['pct', 'Acerto %', 'Quem mais acerta']
+    ['pct', 'Acerto %', 'Quem mais acerta'],
+    ['palpites', 'Meus palpites', 'Todas as rodadas']
   ];
   const metric = mode === 'cravadas' ? 'ex' : mode === 'pct' ? 'pct' : 'pts';
   const metricLabel = mode === 'cravadas' ? 'cravadas' : mode === 'pct' ? '% acerto' : 'pts';
@@ -751,8 +761,8 @@ function renderRanking() {
   </div>` : '';
 
   const filters = `<div class="rk-filters" role="tablist" aria-label="Tipo de ranking">
-    ${modes.map(([id, lab, tip]) => `<button type="button" role="tab" class="rk-f${mode === id ? ' on' : ''}" data-rmode="${id}" title="${esc(tip)}">${lab}</button>`).join('')}
-    <button type="button" class="rk-f-more" data-rmenu aria-haspopup="true" aria-expanded="false" title="Mais opções">☰</button>
+    ${modes.slice(0, 4).map(([id, lab, tip]) => `<button type="button" role="tab" class="rk-f${mode === id ? ' on' : ''}" data-rmode="${id}" title="${esc(tip)}">${lab}</button>`).join('')}
+    <button type="button" class="rk-f-more${mode === 'palpites' ? ' on' : ''}" data-rmenu aria-haspopup="true" aria-expanded="false" title="Mais opções">☰</button>
   </div>
   <div id="rmenu" class="hmenu rk-menu" role="menu" hidden>
     ${modes.map(([id, lab, tip]) => `<button type="button" role="menuitem" data-rmode="${id}" class="${mode === id ? 'on' : ''}">${lab}<small style="opacity:.7;font-weight:500"> — ${esc(tip)}</small></button>`).join('')}
@@ -762,6 +772,8 @@ function renderRanking() {
     ? `<p class="rk-sub">Pontos só da <b>${esc(RN(r))}</b> · mesma regra: placar 3 · vencedor 1 · destaque x2</p>`
     : mode === 'cravadas'
     ? `<p class="rk-sub">Ordenado por <b>placares cravados</b> · em empate vale o total de pontos</p>`
+    : mode === 'palpites'
+    ? `<p class="rk-sub">Todos os <b>seus palpites</b>, rodada por rodada · toque na rodada para abrir</p>`
     : mode === 'pct'
     ? `<p class="rk-sub">% de jogos com pelo menos o vencedor certo (entre os que você palpitou e já acabaram)</p>`
     : `<p class="rk-sub">Placar certo <b>3 pts</b> · vencedor/empate <b>1 pt</b> · jogo em destaque <b>x2</b></p>`;
@@ -775,13 +787,33 @@ function renderRanking() {
     <div class="rk-hero-orb" aria-hidden="true"><span>🏆</span></div>
   </section>
   ${filters}${sub}
-  ${meCard}
+  ${mode === 'palpites' ? allPicksView() : `${meCard}
   ${podium}
   ${rows.length > 3 ? `<div class="rk-list">${list}</div>` : rows.length ? '' : `<div class="empty">${state.cloudOn ? 'Ninguém entrou ainda. Seja o primeiro!' : 'Conectando ao banco…'}</div>`}
   ${rows.length && rows.length <= 3 ? `<p class="rk-sub" style="margin-top:8px">Toque em alguém do pódio para ver os palpites.</p>` : ''}
   ${rzLegend(rows.length, rows[0]?.pts)}
   <p class="rk-hint">Toque no nome para ver os palpites. Os dos outros só aparecem quando o jogo termina.</p>
-  ${sel ? picksPanel(sel) : ''}`;
+  ${sel ? picksPanel(sel) : ''}`}`;
+}
+function allPicksView() {
+  const p = mine(); if (!p) return `<div class="empty">Entre no bolão para ver todos os seus palpites.</div>`;
+  const rounds = [...new Set(games().map(g => g.round).filter(Boolean))].sort((a, b) => a - b), cur = currentRound();
+  if (!state.apOpen) state.apOpen = new Set([cur]);
+  const all = games().filter(g => p.picks[g.id]), tot = ptsOf(p), st = stats(p.picks);
+  const head = `<div class="psum ap-sum"><span><b>${all.length}</b> palpites</span><span><b>${tot}</b> pts</span><span><b>${st.ex}</b> cravadas</span><span><b>${games().filter(g => scResult(g, p.picks) === 'hit').length}</b> ⚽ artilheiros</span></div>`;
+  const body = rounds.map(r => {
+    const gl = games().filter(g => g.round === r).sort((a, b) => a.when - b.when), mine_ = gl.filter(g => p.picks[g.id] || (isFeat(g) && p.picks[scKey(g)]));
+    const pts = ptsRound(p.picks, r), miss = gl.filter(g => !g.done && Date.now() < g.when && !p.picks[g.id]).length;
+    const rows = mine_.map(g => {
+      const pk = p.picks[g.id], pt = points(pk, g), sv = isFeat(g) ? p.picks[scKey(g)] : null, sr = scResult(g, p.picks), tot_ = g.done ? (pt || 0) * mult(g) + scPts(g, p.picks) : null;
+      const tag = sv ? `<small class="sc-tag-s ${sr || ''}">⚽ ${esc(scName(sv))}${sr === 'hit' ? ' ✓ +' + SC_BONUS : sr === 'miss' ? ' ✗' : ''}</small>` : '';
+      return `<li class="ap-g ${g.done ? (pt === 3 ? 'h3' : pt === 1 ? 'h1' : 'h0') : ''}"><div class="ap-t"><span class="tn">${badge(g.hb, 'mini')}${esc(g.home)}</span><b class="ap-pk">${pk ? esc(pk[0]) + ' × ' + esc(pk[1]) : '—'}</b><span class="tn r">${esc(g.away)}${badge(g.ab, 'mini')}</span></div>
+        <div class="ap-m"><small>${g.done ? 'Real ' + g.hs + ' × ' + g.as : esc(fmt(g.when))}${isFeat(g) ? ' · 🔥 x2' : ''}</small>${tag}${tot_ === null ? '' : `<span class="pts p${pt === 3 ? 3 : pt === 1 ? 1 : 0}">+${tot_}</span>`}</div></li>`;
+    }).join('');
+    return `<details class="ap" data-ap="${r}" ${state.apOpen.has(r) ? 'open' : ''}><summary><b>${esc(RN(r))}</b><span class="ap-c">${mine_.length}/${gl.length}</span><span class="ap-p">${pts} pts</span></summary>
+      ${rows ? `<ul class="ap-l">${rows}</ul>` : '<p class="ci-note" style="margin:8px 2px">Nenhum palpite nesta rodada.</p>'}${miss ? `<p class="ci-note" style="margin:6px 2px 2px">⏳ ${miss} ${miss === 1 ? 'jogo' : 'jogos'} ainda sem palpite</p>` : ''}</details>`;
+  }).join('');
+  return head + `<div class="ap-wrap">${body}</div>`;
 }
 
 /* ---------- time do coração ---------- */
@@ -1110,6 +1142,7 @@ document.addEventListener('click', async e => {
   if (!e.target.closest('#bkmenu,[data-bkmenu]')) { const m = $('#bkmenu'); if (m && !m.hidden) { m.hidden = true; document.querySelectorAll('[data-bkmenu]').forEach(b => b.setAttribute('aria-expanded', 'false')); } }
   const gdEl = e.target.closest('[data-gd]'); if (gdEl && !e.target.closest('input,select')) return openGd(gdEl.dataset.gd);
   const t = e.target.closest('button'); if (!t) return;
+  if (t.dataset.gcol) { state.gcol = +t.dataset.gcol; document.querySelectorAll('.gsw').forEach(b => { const on = b === t; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); }); navigator.vibrate?.(10); return; }
   if (t.dataset.gdclose !== undefined) return closeGd();
   if (t.dataset.gdtab) { state.gdTab = t.dataset.gdtab; return fillGd(); }
   if (t.dataset.hm !== undefined) return toggleHm(t);
@@ -1185,7 +1218,7 @@ document.addEventListener('click', async e => {
     catch (err) { toast('⚠ ' + groupErr(err), true); } return render(); }
   if (t.id === 'gcreate' || t.id === 'gjoin') {
     const err = $('#gerr'); err.textContent = ''; t.disabled = true;
-    try { if (t.id === 'gcreate') await createGroup($('#gnm').value); else await joinGroup($('#gcd').value); toast('Grupo salvo ✓'); render(); }
+    try { if (t.id === 'gcreate') await createGroup($('#gnm').value, state.gcol); else await joinGroup($('#gcd').value); toast('Grupo salvo ✓'); render(); }
     catch (e2) { const m = groupErr(e2); err.textContent = m; toast('⚠ ' + m, true); t.disabled = false; }
     return;
   }
@@ -1246,7 +1279,8 @@ $('#theme').onclick = () => {
 const icon = () => $('#theme').textContent = document.documentElement.dataset.theme === 'dark' ? '☀' : '☾';
 icon();
 
-document.addEventListener('toggle', e => { const d = e.target; if (d.dataset?.g) (state.openG ||= new Set())[d.open ? 'add' : 'delete'](d.dataset.g);
+document.addEventListener('toggle', e => { const d = e.target; if (d.dataset?.ap) (state.apOpen ||= new Set())[d.open ? 'add' : 'delete'](+d.dataset.ap);
+  if (d.dataset?.g) (state.openG ||= new Set())[d.open ? 'add' : 'delete'](d.dataset.g);
   if (d.dataset?.i) (state.openI ||= new Set())[d.open ? 'add' : 'delete'](d.dataset.i); }, true);
 $('.brand').onclick = () => show('jogos');
 document.addEventListener('click', e => { if (e.target.id === 'favdlg') closeFav(); if (e.target.id === 'scdlg') closeSc(); if (e.target.id === 'gddlg') closeGd(); });
