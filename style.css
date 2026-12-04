@@ -1640,3 +1640,46 @@ html.noscroll, body.noscroll { overflow: hidden; }
   .scsheet { max-height: 92vh; border-radius: 20px 20px 0 0; padding-bottom: env(safe-area-inset-bottom, 0px); }
 }
 @media (prefers-reduced-motion: reduce) { .scpick { animation: none; } }
+
+
+/* ===== v22: janela de detalhes do jogo ===== */
+.tm[data-gd] { cursor: pointer; }
+.gdbtn { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; margin-top: 10px; padding: 11px 14px; border-radius: 12px;
+  border: 1px solid var(--line); background: var(--field); color: var(--brand); font-weight: 700; font-size: 14.5px; text-align: left; transition: transform .15s, border-color .2s, background .2s; }
+.gdbtn i { font-style: normal; font-size: 22px; line-height: 1; color: var(--mute); transition: transform .2s; }
+.gdbtn:hover { border-color: var(--brand); } .gdbtn:hover i { transform: translateX(3px); }
+.gdbtn:active { transform: scale(.98); }
+.gdsheet { max-height: 90vh; }
+.gdsheet .sh-body { padding-bottom: 20px; }
+.gd-head { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; margin: 6px 0 12px; padding: 14px 10px; border-radius: 16px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--brand) 16%, var(--field)), var(--field)); border: 1px solid var(--line); }
+.gd-t { display: grid; justify-items: center; gap: 6px; min-width: 0; text-align: center; }
+.gd-t b { font: 800 18px/1.1 "Barlow Condensed", sans-serif; letter-spacing: .3px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.gd-mid { display: grid; justify-items: center; gap: 2px; text-align: center; }
+.gd-mid small { color: var(--mute); font-size: 12px; }
+.gd-sc { font: 800 38px/1 "Barlow Condensed", sans-serif; display: flex; align-items: center; gap: 8px; }
+.gd-sc small { font-size: 20px; color: var(--mute); }
+.gd-sc.t { font-size: 30px; }
+.gd-body .ci-title:first-child { margin-top: 0; }
+.gd-body .amigos { border-top: 0; margin-top: 0; padding-top: 0; }
+.gd-body .amigos summary { display: none; }
+.gd-body .amigos ul { margin-top: 0; }
+.gd-body .amigos .lock, .gd-body p.amigos { margin: 4px 0; }
+.gd-body .amigos li { padding: 8px 10px; border-radius: 12px; background: var(--field); border: 1px solid var(--line); }
+
+/* artilheiro mais votado (barras) */
+.scc { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.scc li { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 12px; border-radius: 12px; overflow: hidden; background: var(--field); border: 1px solid var(--line); font-weight: 600; font-size: 14.5px; }
+.scc li i { position: absolute; inset: 0 auto 0 0; width: calc(var(--w) * 100%); background: color-mix(in srgb, var(--z-tit, #f2c14e) 28%, transparent); z-index: 0; transition: width .6s cubic-bezier(.2, .8, .2, 1); }
+.scc li > * { position: relative; z-index: 1; }
+.scc li .tn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scc li b { font: 800 20px/1 "Barlow Condensed", sans-serif; }
+.scc li.hit { border-color: #19a866; } .scc li.hit i { background: color-mix(in srgb, #19a866 30%, transparent); }
+
+@media (max-width: 480px) {
+  .gdsheet { max-height: 93vh; border-radius: 20px 20px 0 0; }
+  .gd-head { padding: 12px 6px; }
+  .gd-t b { font-size: 16px; }
+  .gd-sc { font-size: 32px; }
+  .gd-body .ci-cols { grid-template-columns: 1fr; }
+}
