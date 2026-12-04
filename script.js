@@ -277,13 +277,14 @@ function groupPicks(g, forceOpen) {   // palpites dos outros só aparecem depois
 const verdict = pt => pt === 3 ? '<span class="vd v3">✓ Cravou</span>' : pt === 1 ? '<span class="vd v1">✓ Acertou o vencedor</span>' : pt === 0 ? '<span class="vd v0">✗ Errou</span>' : '<span class="vd vw">⏳ Aguardando</span>';
 function picksPanel(r) {
   const own = r.id === state.me?.id;
-  const all = games().filter(g => r.picks[g.id]), hidden = own ? 0 : all.filter(g => !g.done).length;
+  const all = games().filter(g => r.picks[g.id] || (isFeat(g) && r.picks[scKey(g)])), hidden = own ? 0 : all.filter(g => !g.done).length;
   const list = all.filter(g => own || g.done).sort((a, b) => (a.done - b.done) || (a.done ? b.when - a.when : a.when - b.when));
   const st = stats(r.picks), pts = ptsOf(r);
-  const sum = `<div class="psum"><span><b>${pts}</b> pts</span><span><b>${st.ex}</b> cravadas</span><span><b>${st.win}</b> vencedor</span><span><b>${st.miss}</b> erros</span></div>`;
+  const sum = `<div class="psum"><span><b>${pts}</b> pts</span><span><b>${st.ex}</b> cravadas</span><span><b>${st.win}</b> vencedor</span><span><b>${st.miss}</b> erros</span><span><b>${games().filter(g => scResult(g, r.picks) === 'hit').length}</b> ⚽ artilheiros</span></div>`;
   return `<div class="panel"><h3 style="margin:0 0 8px" class="tn">${teamBadge(r)}Palpites de ${esc(r.name)}${own ? ' (você)' : ''}</h3>${sum}${list.length ? `<div style="overflow-x:auto"><table><thead><tr><th>Jogo</th><th class="n">Palpite</th><th class="n">Real</th><th>Resultado</th><th class="n">Pts</th></tr></thead><tbody>${list.map(g => {
-    const p = r.picks[g.id], pt = points(p, g);
-    return `<tr><td><span class="tn">${badge(g.hb, 'mini')}${esc(g.home)}</span> × <span class="tn">${esc(g.away)}${badge(g.ab, 'mini')}</span><br><small style="color:var(--mute)">${RN(g.round)}</small></td><td class="n">${esc(p[0])} × ${esc(p[1])}</td><td class="n">${g.done ? g.hs + ' × ' + g.as : '—'}</td><td>${verdict(pt)}</td><td class="n">${pt === null ? '…' : '+' + (pt * mult(g) + scPts(g, r.picks))}</td></tr>`; }).join('')}</tbody></table></div>` : `<div class="empty">${hidden ? 'Nenhum jogo dessa pessoa terminou ainda.' : 'Essa pessoa ainda não tem palpites.'}</div>`}${hidden ? `<p class="lock" style="margin:10px 0 0">🔒 ${hidden} ${hidden === 1 ? 'palpite escondido' : 'palpites escondidos'} até o jogo terminar.</p>` : ''}</div>`;
+    const p = r.picks[g.id], pt = points(p, g), sv = isFeat(g) ? r.picks[scKey(g)] : null, sr = scResult(g, r.picks);
+    const stag = sv ? `<br><small class="sc-tag-s ${sr || ''}">⚽ ${esc(scName(sv))}${sr === 'hit' ? ' ✓ +' + SC_BONUS : sr === 'miss' ? ' ✗' : ''}</small>` : '';
+    return `<tr><td><span class="tn">${badge(g.hb, 'mini')}${esc(g.home)}</span> × <span class="tn">${esc(g.away)}${badge(g.ab, 'mini')}</span><br><small style="color:var(--mute)">${RN(g.round)}</small></td><td class="n">${p ? esc(p[0]) + ' × ' + esc(p[1]) : '—'}${stag}</td><td class="n">${g.done ? g.hs + ' × ' + g.as : '—'}</td><td>${p ? verdict(pt) : '<span class="vd vw">só artilheiro</span>'}</td><td class="n">${!g.done ? '…' : '+' + ((pt || 0) * mult(g) + scPts(g, r.picks))}</td></tr>`; }).join('')}</tbody></table></div>` : `<div class="empty">${hidden ? 'Nenhum jogo dessa pessoa terminou ainda.' : 'Essa pessoa ainda não tem palpites.'}</div>`}${hidden ? `<p class="lock" style="margin:10px 0 0">🔒 ${hidden} ${hidden === 1 ? 'palpite escondido' : 'palpites escondidos'} até o jogo terminar.</p>` : ''}</div>`;
 }
 
 const left = w => { const m = Math.max(0, Math.round((w - Date.now()) / 6e4)), d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60);
@@ -360,7 +361,7 @@ function card(g, i = 0) {
   return `<article class="game ${g.done ? 'done' : locked ? 'live' : ''} ${g.done && pts === 3 ? 'hit3' : ''} ${isFeat(g) ? 'feat' : ''}" style="--i:${Math.min(i, 14)}">${isFeat(g) ? `<div class="featb">🔥 Jogo em destaque · pontos x${FEAT_X}</div>` : ''}
     <div class="meta"><span class="l"><b class="hr">${hr}</b>${st}</span><span class="ven">${esc(g.venue || '')}</span></div>
     <div class="row"><div class="tm ${hw}" data-gd="${g.id}">${crest(g.hb)}<span>${esc(g.home)}</span></div>${mid}<div class="tm away ${aw}" data-gd="${g.id}">${crest(g.ab)}<span>${esc(g.away)}</span></div></div>
-    ${scBlock(g)}<div class="foot">${foot}</div>${g.home === TBD && g.away === TBD ? '' : `<button class="gdbtn" data-gd="${g.id}"><span>📊 Detalhes do jogo · palpites da galera</span><i>›</i></button>`}</article>`;
+    ${scBlock(g)}<div class="foot">${foot}</div>${g.home === TBD && g.away === TBD ? '' : `<button class="gdbtn" data-gd="${g.id}"><span class="gd-ic" aria-hidden="true">📊</span><span class="gd-tx"><span>Detalhes do jogo</span><small>% da galera · forma · posição</small></span><i>›</i></button>`}</article>`;
 }
 
 function scBlock(g) {
@@ -427,8 +428,10 @@ function gdForma(g) {
 }
 function gdHtml(g) {
   const tab = state.gdTab || 'galera', hr = new Date(g.when).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-  const mid = g.done ? `<div class="gd-sc">${g.hs}<small>×</small>${g.as}</div><small>Encerrado</small>` : `<div class="gd-sc t">${hr}</div><small>${esc(fmt(g.when))}</small>`;
-  const head = `<div class="gd-head"><div class="gd-t">${crest(g.hb)}<b>${esc(g.home)}</b></div><div class="gd-mid">${mid}</div><div class="gd-t">${crest(g.ab)}<b>${esc(g.away)}</b></div></div>`;
+  const dia = new Date(g.when).toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' }), dia1 = dia[0].toUpperCase() + dia.slice(1);
+  const mid = g.done ? `<div class="gd-sc">${g.hs}<small>×</small>${g.as}</div>` : `<div class="gd-vs">×</div>`;
+  const when = `<div class="gd-when"><span>📅 ${esc(dia1)}</span><span>🕒 ${hr}</span>${g.done ? '<span class="end">Encerrado</span>' : Date.now() >= g.when ? '<span class="live"><i class="dot"></i>Em andamento</span>' : ''}</div>`;
+  const head = `<div class="gd-head"><div class="gd-vs-row"><div class="gd-t">${crest(g.hb)}<b>${esc(g.home)}</b></div>${mid}<div class="gd-t">${crest(g.ab)}<b>${esc(g.away)}</b></div></div>${when}</div>`;
   const tabs = `<div class="sc-tabs" role="tablist">${[['galera', '👥 Palpites da galera'], ['forma', '📈 Forma e posição']].map(([k, l]) => `<button role="tab" class="sc-tab ${k === tab ? 'on' : ''}" data-gdtab="${k}"><span>${l}</span></button>`).join('')}</div>`;
   const body = tab === 'forma' ? gdForma(g)
     : `<h5 class="ci-title" style="margin-top:4px">Em quem a galera apostou</h5>${crowd(g)}${scCrowd(g)}<h5 class="ci-title">Quem votou em quem</h5>${groupPicks(g, true) || '<p class="ci-note">Sem palpites neste jogo.</p>'}`;
